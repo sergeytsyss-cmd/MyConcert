@@ -1,0 +1,13 @@
+/build/
+/libs/
+/tools/*.jar
+/.android-sdk/
+/signing/
+*.apk
+*.aab
+*.p12
+*.jks
+*.keystore
+.env
+.env.*
+__pycache__/
