@@ -1,0 +1,59 @@
+<resources>
+<style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:alertDialogTheme">@style/RoundedDialogDark</item>
+    <item name="android:fontFamily">sans</item>
+    <item name="android:windowActionModeOverlay">true</item>
+    <item name="android:colorAccent">#91B9C9</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">#080909</item>
+    <item name="android:navigationBarColor">#080909</item>
+    <item name="android:windowBackground">#080909</item>
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowSoftInputMode">adjustResize</item>
+</style>
+<style name="AppThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:alertDialogTheme">@style/RoundedDialogLight</item>
+    <item name="android:fontFamily">sans</item>
+    <item name="android:windowActionModeOverlay">true</item>
+    <item name="android:colorAccent">#91B9C9</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:statusBarColor">#FFFFFF</item>
+    <item name="android:navigationBarColor">#FFFFFF</item>
+    <item name="android:windowBackground">#FFFFFF</item>
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowSoftInputMode">adjustResize</item>
+</style>
+<style name="RoundedDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionDark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionDark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionDark</item>
+    <item name="android:windowBackground">@drawable/dialog_background_dark</item>
+    <item name="android:colorAccent">#91B9C9</item>
+</style>
+<style name="RoundedDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionLight</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionLight</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionLight</item>
+    <item name="android:windowBackground">@drawable/dialog_background_light</item>
+    <item name="android:colorAccent">#91B9C9</item>
+</style>
+<style name="DialogActionDark" parent="android:style/Widget.Material.Button.Borderless.Colored">
+    <item name="android:textColor">@color/dialog_action_dark</item>
+</style>
+<style name="DialogActionLight" parent="android:style/Widget.Material.Button.Borderless.Colored">
+    <item name="android:textColor">@color/dialog_action_light</item>
+</style>
+<style name="EditorDialogDark" parent="RoundedDialogDark">
+    <item name="android:windowIsFloating">false</item>
+    <item name="android:windowIsTranslucent">false</item>
+    <item name="android:windowFullscreen">false</item>
+    <item name="android:windowSoftInputMode">adjustResize</item>
+</style>
+<style name="EditorDialogLight" parent="RoundedDialogLight">
+    <item name="android:windowIsFloating">false</item>
+    <item name="android:windowIsTranslucent">false</item>
+    <item name="android:windowFullscreen">false</item>
+    <item name="android:windowSoftInputMode">adjustResize</item>
+</style>
+</resources>

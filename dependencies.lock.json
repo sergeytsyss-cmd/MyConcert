@@ -1,0 +1,80 @@
+[
+  {
+    "path": "libs/commons-codec-1.16.0.jar",
+    "maven": "commons-codec:commons-codec:1.16.0",
+    "url": "https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.16.0/commons-codec-1.16.0.jar",
+    "sha256": "56595fb20b0b85bc91d0d503dad50bb7f1b9afc0eed5dffa6cbb25929000484d"
+  },
+  {
+    "path": "libs/commons-collections4-4.4.jar",
+    "maven": "org.apache.commons:commons-collections4:4.4",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.4/commons-collections4-4.4.jar",
+    "sha256": "1df8b9430b5c8ed143d7815e403e33ef5371b2400aadbe9bda0883762e0846d1"
+  },
+  {
+    "path": "libs/commons-io-2.15.0.jar",
+    "maven": "commons-io:commons-io:2.15.0",
+    "url": "https://repo.maven.apache.org/maven2/commons-io/commons-io/2.15.0/commons-io-2.15.0.jar",
+    "sha256": "a328dad730921d197b6a9b195dffa00e41c974c2dac8fe37e84d31706bca7792"
+  },
+  {
+    "path": "libs/commons-math3-3.6.1.jar",
+    "maven": "org.apache.commons:commons-math3:3.6.1",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-math3/3.6.1/commons-math3-3.6.1.jar",
+    "sha256": "1e56d7b058d28b65abd256b8458e3885b674c1d588fa43cd7d1cbb9c7ef2b308"
+  },
+  {
+    "path": "libs/log4j-api-2.21.1.jar",
+    "maven": "org.apache.logging.log4j:log4j-api:2.21.1",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.21.1/log4j-api-2.21.1.jar",
+    "sha256": "1db48e180881bef1deb502022006a025a248d8f6a26186789b0c7ce487c602d6"
+  },
+  {
+    "path": "libs/poi-5.2.5.jar",
+    "maven": "org.apache.poi:poi:5.2.5",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/poi/poi/5.2.5/poi-5.2.5.jar",
+    "sha256": "352e1b44a5777af2df3d7dc408cda9f75f932d0e0125fa1a7d336a13c0a663a7"
+  },
+  {
+    "path": "libs/poi-scratchpad-5.2.5.jar",
+    "maven": "org.apache.poi:poi-scratchpad:5.2.5",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/poi/poi-scratchpad/5.2.5/poi-scratchpad-5.2.5.jar",
+    "sha256": "233b279830c8c68ce57b3202164d5bcee53850a770883c4674cfb8d3dd52fc56"
+  },
+  {
+    "path": "libs/bcprov-jdk15to18-1.72.jar",
+    "maven": "org.bouncycastle:bcprov-jdk15to18:1.72",
+    "url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk15to18/1.72/bcprov-jdk15to18-1.72.jar",
+    "sha256": "ea66ea8a450810b2193e8bf9a7ad3e46307c9896224c0f407d1b7d96ba1221cc"
+  },
+  {
+    "path": "libs/bcpkix-jdk15to18-1.72.jar",
+    "maven": "org.bouncycastle:bcpkix-jdk15to18:1.72",
+    "url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk15to18/1.72/bcpkix-jdk15to18-1.72.jar",
+    "sha256": "d9b97477b72499bcee02f5a906510810257ff36a94bf69fbca0b1e65e7ffdb6e"
+  },
+  {
+    "path": "libs/bcutil-jdk15to18-1.72.jar",
+    "maven": "org.bouncycastle:bcutil-jdk15to18:1.72",
+    "url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcutil-jdk15to18/1.72/bcutil-jdk15to18-1.72.jar",
+    "sha256": "d92184bdeb3105a11ad9e36acbd66b5f8eed091b08b9c8f3e2549e42b7f131f1"
+  },
+  {
+    "path": "libs/SparseBitSet-1.3.jar",
+    "maven": "com.zaxxer:SparseBitSet:1.3",
+    "url": "https://repo.maven.apache.org/maven2/com/zaxxer/SparseBitSet/1.3/SparseBitSet-1.3.jar",
+    "sha256": "f76b85adb0c00721ae267b7cfde4da7f71d3121cc2160c9fc00c0c89f8c53c8a"
+  },
+  {
+    "path": "libs/pdfbox-android-2.0.27.0.aar",
+    "maven": "com.tom-roush:pdfbox-android:2.0.27.0",
+    "url": "https://repo.maven.apache.org/maven2/com/tom-roush/pdfbox-android/2.0.27.0/pdfbox-android-2.0.27.0.aar",
+    "sha256": "30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7"
+  },
+  {
+    "path": "tools/ecj-3.38.0.jar",
+    "maven": "org.eclipse.jdt:ecj:3.38.0",
+    "url": "https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar",
+    "sha256": "97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e"
+  }
+]
