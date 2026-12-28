@@ -24,6 +24,29 @@
 - Синхронизация через Яндекс.Диск или Dropbox.
 - Автономная работа с уже сохранёнными песнями и программами без подключения к интернету.
 
+## Скриншоты приложения
+
+### Тёмная тема
+
+<p align="center">
+  <a href="assets/screenshots/dark-library.webp"><img src="assets/screenshots/dark-library.webp" alt="Список песен и анимация синхронизации" width="220"></a>
+  <a href="assets/screenshots/dark-concert.webp"><img src="assets/screenshots/dark-concert.webp" alt="Программа концерта" width="220"></a>
+  <a href="assets/screenshots/dark-stage.webp"><img src="assets/screenshots/dark-stage.webp" alt="Просмотр текста песни" width="220"></a>
+</p>
+
+<p align="center">
+  <a href="assets/screenshots/dark-main-menu.webp"><img src="assets/screenshots/dark-main-menu.webp" alt="Главное меню" width="220"></a>
+  <a href="assets/screenshots/dark-concert-menu.webp"><img src="assets/screenshots/dark-concert-menu.webp" alt="Меню концерта" width="220"></a>
+  <a href="assets/screenshots/dark-concert-settings.webp"><img src="assets/screenshots/dark-concert-settings.webp" alt="Настройки концерта" width="220"></a>
+</p>
+
+### Светлая тема
+
+<p align="center">
+  <a href="assets/screenshots/light-concert.webp"><img src="assets/screenshots/light-concert.webp" alt="Программа концерта в светлой теме" width="220"></a>
+  <a href="assets/screenshots/light-stage.webp"><img src="assets/screenshots/light-stage.webp" alt="Просмотр текста песни в светлой теме" width="220"></a>
+</p>
+
 ## Синхронизация с музыкальным настроением
 
 Даже процесс синхронизации я постарался сделать нескучным. Вместо привычной полосы загрузки по экрану идут участники The Beatles, переходящие дорогу, — небольшая отсылка к легендарной обложке *Abbey Road*.
