@@ -54,6 +54,14 @@ final class StageHeaderView extends ViewGroup {
         }
         setMeasuredDimension(width,resolveSize(height,hs));
     }
+    /** Only the unused region of a normal single-line header can overlap the lyric viewport. */
+    int compactOverlap(int limit,int clearance,int rowLimit){
+        if(plan==null||rowHeight>rowLimit)return 0;
+        if(title==null)return Math.max(0,limit);
+        Layout lines=title.getLayout();
+        if(lines==null||lines.getLineCount()!=1)return 0;
+        return Math.max(0,Math.min(limit,getMeasuredHeight()-titleTop-title.getMeasuredHeight()-clearance));
+    }
     @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
         if(plan==null||left==null||right==null)return;
         int width=r-l;

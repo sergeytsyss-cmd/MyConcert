@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Verifies exact Maven artifact bytes used by the 1.9 build.
+# Verifies exact Maven artifact bytes used by the 2.2.1 build.
 import hashlib
 import json
 from pathlib import Path
@@ -19,3 +19,4 @@ for dep in json.loads((root / 'dependencies.lock.json').read_text()):
             raise SystemExit(f'Checksum mismatch: {dep["path"]}')
         target.write_bytes(data)
 print('All pinned dependencies verified.')
+

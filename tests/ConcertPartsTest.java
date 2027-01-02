@@ -54,8 +54,8 @@ public class ConcertPartsTest {
         ok(StageEditPlan.decide("a","a","a","old","old ")==StageEditPlan.Action.WRITE);
         ok(StageEditPlan.decide("a","b","c","old","new")==StageEditPlan.Action.DEFER);
         ok(StageEditPlan.decide("a","b","b","old","new")==StageEditPlan.Action.ACK);
-        ok(Arrays.equals(ConcertSongAction.forSections(1),new ConcertSongAction[]{ConcertSongAction.EDIT,ConcertSongAction.SYNC,ConcertSongAction.REMOVE}));
-        for(int sections=2;sections<=5;sections++)ok(Arrays.equals(ConcertSongAction.forSections(sections),new ConcertSongAction[]{ConcertSongAction.EDIT,ConcertSongAction.SYNC,ConcertSongAction.REMOVE,ConcertSongAction.MOVE}));
+        ok(Arrays.equals(ConcertSongAction.forSections(1),new ConcertSongAction[]{ConcertSongAction.EDIT,ConcertSongAction.REMOVE}));
+        for(int sections=2;sections<=5;sections++)ok(Arrays.equals(ConcertSongAction.forSections(sections),new ConcertSongAction[]{ConcertSongAction.EDIT,ConcertSongAction.REMOVE,ConcertSongAction.MOVE}));
         ok(ConcertSongAction.EDIT.label.equals("Редактировать текст"));
         System.out.println("ConcertPartsTest: "+n+" checks passed");
     }

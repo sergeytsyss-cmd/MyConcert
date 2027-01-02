@@ -1,0 +1,112 @@
+<resources>
+<style name="FontPalette0Light">
+    <item name="android:textColorPrimary">@color/font_palette_0_light</item>
+    <item name="android:textColorSecondary">@color/font_palette_0_light</item>
+    <item name="android:textColorPrimaryInverse">#F1F4F6</item>
+    <item name="android:textColorSecondaryInverse">#F1F4F6</item>
+    <item name="android:textColorHint">@color/font_palette_0_light</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction0Light</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction0Light</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction0Light</item>
+</style>
+<style name="FontAction0Light" parent="DialogActionLight"><item name="android:textColor">@color/font_palette_0_light</item></style>
+<style name="FontPalette0Dark">
+    <item name="android:textColorPrimary">@color/font_palette_0_dark</item>
+    <item name="android:textColorSecondary">@color/font_palette_0_dark</item>
+    <item name="android:textColorPrimaryInverse">#18232B</item>
+    <item name="android:textColorSecondaryInverse">#18232B</item>
+    <item name="android:textColorHint">@color/font_palette_0_dark</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction0Dark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction0Dark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction0Dark</item>
+</style>
+<style name="FontAction0Dark" parent="DialogActionDark"><item name="android:textColor">@color/font_palette_0_dark</item></style>
+<style name="FontPalette1Light">
+    <item name="android:textColorPrimary">@color/font_palette_1_light</item>
+    <item name="android:textColorSecondary">@color/font_palette_1_light</item>
+    <item name="android:textColorPrimaryInverse">#F4ECE3</item>
+    <item name="android:textColorSecondaryInverse">#F4ECE3</item>
+    <item name="android:textColorHint">@color/font_palette_1_light</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction1Light</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction1Light</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction1Light</item>
+</style>
+<style name="FontAction1Light" parent="DialogActionLight"><item name="android:textColor">@color/font_palette_1_light</item></style>
+<style name="FontPalette1Dark">
+    <item name="android:textColorPrimary">@color/font_palette_1_dark</item>
+    <item name="android:textColorSecondary">@color/font_palette_1_dark</item>
+    <item name="android:textColorPrimaryInverse">#40332B</item>
+    <item name="android:textColorSecondaryInverse">#40332B</item>
+    <item name="android:textColorHint">@color/font_palette_1_dark</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction1Dark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction1Dark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction1Dark</item>
+</style>
+<style name="FontAction1Dark" parent="DialogActionDark"><item name="android:textColor">@color/font_palette_1_dark</item></style>
+<style name="FontPalette2Light">
+    <item name="android:textColorPrimary">@color/font_palette_2_light</item>
+    <item name="android:textColorSecondary">@color/font_palette_2_light</item>
+    <item name="android:textColorPrimaryInverse">#F0F2E9</item>
+    <item name="android:textColorSecondaryInverse">#F0F2E9</item>
+    <item name="android:textColorHint">@color/font_palette_2_light</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction2Light</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction2Light</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction2Light</item>
+</style>
+<style name="FontAction2Light" parent="DialogActionLight"><item name="android:textColor">@color/font_palette_2_light</item></style>
+<style name="FontPalette2Dark">
+    <item name="android:textColorPrimary">@color/font_palette_2_dark</item>
+    <item name="android:textColorSecondary">@color/font_palette_2_dark</item>
+    <item name="android:textColorPrimaryInverse">#30382A</item>
+    <item name="android:textColorSecondaryInverse">#30382A</item>
+    <item name="android:textColorHint">@color/font_palette_2_dark</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction2Dark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction2Dark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction2Dark</item>
+</style>
+<style name="FontAction2Dark" parent="DialogActionDark"><item name="android:textColor">@color/font_palette_2_dark</item></style>
+<style name="FontPalette3Light">
+    <item name="android:textColorPrimary">@color/font_palette_3_light</item>
+    <item name="android:textColorSecondary">@color/font_palette_3_light</item>
+    <item name="android:textColorPrimaryInverse">#F7F7F7</item>
+    <item name="android:textColorSecondaryInverse">#F7F7F7</item>
+    <item name="android:textColorHint">@color/font_palette_3_light</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction3Light</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction3Light</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction3Light</item>
+</style>
+<style name="FontAction3Light" parent="DialogActionLight"><item name="android:textColor">@color/font_palette_3_light</item></style>
+<style name="FontPalette3Dark">
+    <item name="android:textColorPrimary">@color/font_palette_3_dark</item>
+    <item name="android:textColorSecondary">@color/font_palette_3_dark</item>
+    <item name="android:textColorPrimaryInverse">#141414</item>
+    <item name="android:textColorSecondaryInverse">#141414</item>
+    <item name="android:textColorHint">@color/font_palette_3_dark</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction3Dark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction3Dark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction3Dark</item>
+</style>
+<style name="FontAction3Dark" parent="DialogActionDark"><item name="android:textColor">@color/font_palette_3_dark</item></style>
+<style name="FontPalette4Light">
+    <item name="android:textColorPrimary">@color/font_palette_4_light</item>
+    <item name="android:textColorSecondary">@color/font_palette_4_light</item>
+    <item name="android:textColorPrimaryInverse">#FFF2E8</item>
+    <item name="android:textColorSecondaryInverse">#FFF2E8</item>
+    <item name="android:textColorHint">@color/font_palette_4_light</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction4Light</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction4Light</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction4Light</item>
+</style>
+<style name="FontAction4Light" parent="DialogActionLight"><item name="android:textColor">@color/font_palette_4_light</item></style>
+<style name="FontPalette4Dark">
+    <item name="android:textColorPrimary">@color/font_palette_4_dark</item>
+    <item name="android:textColorSecondary">@color/font_palette_4_dark</item>
+    <item name="android:textColorPrimaryInverse">#542D36</item>
+    <item name="android:textColorSecondaryInverse">#542D36</item>
+    <item name="android:textColorHint">@color/font_palette_4_dark</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/FontAction4Dark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/FontAction4Dark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/FontAction4Dark</item>
+</style>
+<style name="FontAction4Dark" parent="DialogActionDark"><item name="android:textColor">@color/font_palette_4_dark</item></style>
+</resources>

@@ -9,6 +9,8 @@ import android.view.View;
 /** Small rotating vinyl; no loading animation while hidden, no network side effects. */
 final class SearchSpinnerView extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int accent=ThemePalette.BUTTON_PRIMARY, center=0xff253b46;
+    void colors(ThemePalette p){accent=p.primary;center=p.family==ThemePalette.BLUE?0xff253b46:p.primaryText;invalidate();}
     SearchSpinnerView(Context context){
         super(context);setVisibility(GONE);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -31,9 +33,9 @@ final class SearchSpinnerView extends View {
             canvas.drawArc(-groove,-groove,groove,groove,220f,40f,false,paint);
             canvas.drawArc(-groove,-groove,groove,groove,40f,40f,false,paint);
         }
-        paint.setStyle(Paint.Style.FILL);paint.setColor(ThemePalette.BUTTON_PRIMARY);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(accent);
         canvas.drawCircle(0,0,r*.36f,paint);
-        paint.setColor(0xff253b46);canvas.drawCircle(0,0,r*.075f,paint);
+        paint.setColor(center);canvas.drawCircle(0,0,r*.075f,paint);
         canvas.drawRect(-r*.21f,-r*.17f,r*.10f,-r*.11f,paint);
         canvas.restore();
         if(isShown())postInvalidateOnAnimation();

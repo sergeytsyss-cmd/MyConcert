@@ -6,14 +6,14 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
 
-/** Font-independent left triangle, centred on the control's vertical midpoint. */
+/** Font-independent open back chevron; retains the original return control footprint. */
 final class BackTriangleView extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path triangle=new Path();
+    private final Path chevron=new Path();
     private final float radius,leftCenter;
     private float menuCenter=Float.NaN;
     BackTriangleView(Context c,int color,float radius,float leftCenter){
-        super(c);paint.setColor(color);this.radius=radius;this.leftCenter=leftCenter;
+        super(c);paint.setColor(color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);this.radius=radius;this.leftCenter=leftCenter;
         setContentDescription("Назад");setFocusable(true);
     }
     @Override protected void onMeasure(int ws,int hs){
@@ -28,7 +28,12 @@ final class BackTriangleView extends View {
         float cx=leftCenter<0?getWidth()/2f:Math.min(leftCenter,getWidth()/2f),mid=getHeight()/2f;
         if(!Float.isNaN(menuCenter))mid=menuCenter;
         float r=Math.min(radius,Math.min(cx,Math.min(getWidth()-cx,Math.min(mid,getHeight()-mid))));
-        triangle.reset();triangle.moveTo(cx-r,mid);triangle.lineTo(cx+r,mid-r);triangle.lineTo(cx+r,mid+r);triangle.close();
-        canvas.drawPath(triangle,paint);
+        if(r<=0)return;
+        // Keep the triangle's original full height, centre, and touch target. The
+        // open chevron has the same height including its rounded stroke caps.
+        float stroke=r*.30f,halfHeight=r-stroke/2f,halfWidth=r*.50f;
+        paint.setStrokeWidth(stroke);
+        chevron.reset();chevron.moveTo(cx+halfWidth,mid-halfHeight);chevron.lineTo(cx-halfWidth,mid);chevron.lineTo(cx+halfWidth,mid+halfHeight);
+        canvas.drawPath(chevron,paint);
     }
 }

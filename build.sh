@@ -48,6 +48,7 @@ with zipfile.ZipFile('build/unsigned.apk','a',zipfile.ZIP_DEFLATED) as out:
                     continue
                 out.writestr(n,j.read(n));seen.add(n)
 PY
+python3 compatibility/repack.py
 "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 if [[ -n "${MYCONCERT_KEYSTORE:-}" ]]; then
   : "${MYCONCERT_KEY_ALIAS:?Set your signing key alias}"
@@ -63,3 +64,4 @@ else
   python3 compatibility/verify_apk.py build/MyConcert-unsigned.apk
   echo "Unsigned result: build/MyConcert-unsigned.apk"
 fi
+

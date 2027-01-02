@@ -23,7 +23,10 @@ import org.json.*;
 
 public class MainActivity extends Activity {
     private static final int IMPORT=10, EXPORT=11, RESTORE=12, CONCERT_EXPORT_PERMISSION=13, RECOVERY_EXPORT=14;
-    private static final int ACCENT=ThemePalette.BUTTON_PRIMARY, INK=ThemePalette.BUTTON_PRIMARY_TEXT;
+    private int ACCENT, INK;
+    private int colorTheme=ThemePalette.BLUE, stageColorTheme=ThemePalette.BLUE, fontColorTheme=ThemePalette.BLUE, appliedColorTheme=-1, appliedFontColorTheme=-1;
+    private ThemePalette uiPalette(){return ThemePalette.of(stageLight,colorTheme);}
+    private ThemePalette.StageColors stagePalette(){return ThemePalette.stageColors(stageLight,stageColorTheme,fontColorTheme);}
     private int BG,PANEL,LINE,FG,MUTED,DRAG;
     private Boolean appliedLight=null;
     private boolean resumed=false, launchSyncPending=false, exiting=false, exitFinished=false, exitUpdateChosen=false;
@@ -37,6 +40,7 @@ public class MainActivity extends Activity {
     private File recoveryExport;
     private TextView cloudStatusView,cloudLastSyncView,cloudConflictButton,cloudPathView;
     private AlertDialog cloudDialog,documentDialog,switchSyncDialog,cloudAuthDialog;
+    private AuthClipboard authClipboard;
     private boolean pendingInitialCloudChoice=false;
     private String deferredStageMessage="";
     private Toast visibleToast;
@@ -45,43 +49,39 @@ public class MainActivity extends Activity {
     private int songSort=SongSortPlan.ALPHABETICAL;
     private ArrayList<String> freeOrder;
     private boolean scrollProgramEnd=false;
-    private static final class SongDraft{final String title,text;SongDraft(String title,String text){this.title=title;this.text=text;}}
+    private static final class SongDraft{final String title,text,stageNote;SongDraft(String title,String text,String stageNote){this.title=title;this.text=text;this.stageNote=stageNote;}}
     private final Map<String,SongDraft> songDrafts=new HashMap<>();
     private boolean hasDraft(Song s){return songDrafts.containsKey(s==null?"":s.id);}
-    private void rememberDraft(Song s,String title,String words){
+    private void rememberDraft(Song s,String title,String words,String note){
         String key=s==null?"":s.id;
-        if(title.equals(s==null?"":s.title)&&words.equals(s==null?"":s.text))songDrafts.remove(key);
-        else songDrafts.put(key,new SongDraft(title,words));
+        if(title.equals(s==null?"":s.title)&&words.equals(s==null?"":s.text)&&note.equals(s==null?"":s.stageNote))songDrafts.remove(key);
+        else songDrafts.put(key,new SongDraft(title,words,note));
     }
     private void discardDraft(Song s){songDrafts.remove(s==null?"":s.id);retryWhenSafe();}
-    private boolean commitDraft(Song s,boolean fromStage,boolean sync){
+    private boolean commitDraft(Song s,boolean fromStage){
         SongDraft draft=songDrafts.get(s==null?"":s.id);if(draft==null)return true;
         String name=draft.title.trim();if(name.isEmpty()){toast("Введите название");return false;}
         Song changed=s==null?new Song(uuid(),name,draft.text):s;
-        String oldTitle=changed.title,oldText=changed.text;
+        String oldTitle=changed.title,oldText=changed.text,oldNote=changed.stageNote;
         if(s==null)songs.add(changed);else{changed.title=name;changed.text=draft.text;}
-        if(!saveSong()){if(s==null)songs.remove(changed);else{changed.title=oldTitle;changed.text=oldText;}return false;}
+        changed.stageNote=draft.stageNote;
+        if(!saveSong()){if(s==null)songs.remove(changed);else{changed.title=oldTitle;changed.text=oldText;changed.stageNote=oldNote;}return false;}
         discardDraft(s);
-        if(fromStage){renderStage();if(sync)manualSync();else CloudSync.pushStageEdit(this,changed.id);}
-        else{render();if(sync)manualSync();else CloudSync.request(this,0);}
+        if(fromStage){renderStage();CloudSync.pushStageEdit(this,changed.id);}
+        else{render();CloudSync.request(this,0);}
         return true;
     }
     private void songOptions(Song s,String title,String[] labels,DialogInterface.OnClickListener handler){
-        ArrayList<String> options=new ArrayList<>();ArrayList<Integer> positions=new ArrayList<>();
-        boolean online=CloudAccess.online(this);
-        for(int i=0;i<labels.length;i++){if(!online&&"Синхронизировать".equals(labels[i]))continue;options.add(labels[i]);positions.add(i);}
+        ArrayList<String> options=new ArrayList<>(Arrays.asList(labels));
         if(hasDraft(s)){options.add(0,"Сохранить изменения");options.add(1,"Отменить изменения");}
         final boolean pending=hasDraft(s);
         BackDialogBuilder builder=backDialog(title);
         if(s==null)builder.parent(this::menu);
         if("stage".equals(page))builder.setOnDismissListener(d->{if("stage".equals(page))immersive();});
         builder.setItems(options.toArray(new String[0]),(d,i)->{
-            if(pending&&i==0){if(!commitDraft(s,"stage".equals(page),false)){if("stage".equals(page))editStageText();else editSong(s);}}
+            if(pending&&i==0){if(!commitDraft(s,"stage".equals(page))){if("stage".equals(page))editStageText();else editSong(s);}}
             else if(pending&&i==1){discardDraft(s);}
-            else{int index=positions.get(i-(pending?2:0));
-                if(pending&&"Синхронизировать".equals(labels[index])){commitDraft(s,"stage".equals(page),true);return;}
-                handler.onClick(d,index);
-            }
+            else handler.onClick(d,i-(pending?2:0));
         }).show();
     }
     private String shownDocumentIssue="";
@@ -109,22 +109,33 @@ public class MainActivity extends Activity {
     private LinearLayout stageRoot;
     private StageHeaderView stageHeader;
     private FrameLayout stageFoot;
+    private StageViewportPlan.Edge stageEdge;
     private TextView stageLoading;
     private final StagePageCache stagePages=new StagePageCache();
     private final ArrayList<String> stageRepertoire=new ArrayList<>();
     private StagePageKey stageCurrentKey;
     private long stageGeneration=0,stageNavigationTicket=0,stageWarmTicket=0;
     private int stagePendingIndex=-1;
+    private StageTurnView stageTurn;
+    private StagePage stageTurnPage;
+    private int stageTurnIndex=-1,stageTurnDirection=0,stageGestureDirection=0;
+    private boolean stageTurnCommitted;
     private float downX,downY;
     private boolean gestureStage, gestureConsumed;
     private boolean busy=false, exportingConcert=false;
     private ConcertExport pendingConcertExport;
-    static class Song {String id,title,text; Song(String i,String t,String b){id=i;title=t;text=b;}}
+    static class Song {String id,title,text,stageNote=""; Song(String i,String t,String b){id=i;title=t;text=b;}
+        Song(String i,String t,String b,String note){this(i,t,b);stageNote=note;}}
     static class Program {String id,title; ConcertParts sections=new ConcertParts(); Program(String i,String t){id=i;title=t;}}
     private String uuid(){return UUID.randomUUID().toString();}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        colorTheme=ThemePalette.normalize(getPreferences(0).getInt("colorTheme",ThemePalette.BLUE));
+        stageColorTheme=ThemePalette.normalize(getPreferences(0).getInt("stageColorTheme",colorTheme));
+        if(!getPreferences(0).contains("stageColorTheme"))getPreferences(0).edit().putInt("stageColorTheme",stageColorTheme).apply();
+        fontColorTheme=ThemePalette.normalize(getPreferences(0).getInt("fontColorTheme",stageColorTheme));
+        if(!getPreferences(0).contains("fontColorTheme"))getPreferences(0).edit().putInt("fontColorTheme",fontColorTheme).apply();
         // Mode 2 formerly meant oldest first; do not silently select free order on upgrade.
         int oldMode=getPreferences(0).getInt("songSort",0);
         if(!getPreferences(0).getBoolean("freeSortIntroduced",false)){
@@ -133,6 +144,18 @@ public class MainActivity extends Activity {
         }
         songSort=SongSortPlan.normalize(oldMode);
         load();
+        // Upgrade only a real local choice. A fresh tablet must pull first.
+        if(colorTheme!=ThemePalette.BLUE||stageColorTheme!=ThemePalette.BLUE||fontColorTheme!=ThemePalette.BLUE){
+            try{
+                synchronized(CloudData.LOCK){
+                    JSONObject previous=CloudData.validate(CloudData.read(this));
+                    if(!previous.has("colorTheme")&&!previous.has("stageColorTheme")&&!previous.has("fontColorTheme")){
+                        writeColors(previous);
+                        CloudData.write(this,previous.toString().getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+            }catch(Exception e){toast("Не удалось перенести настройки цвета");}
+        }
         // On upgrade, publish an existing non-default preference from 1.7.9;
         // never publish a guessed alphabetic setting on a clean installation.
         if(songSort!=SongSortPlan.ALPHABETICAL)try{
@@ -175,6 +198,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();resumed=true;shownDocumentIssue="";CloudSync.attach(this);
+        foregroundHandler.post(()->{if(authClipboard!=null)authClipboard.tryAutomatic();});
         if(!CloudAccess.online(this))networkOffline();
         foregroundHandler.post(this::maybeChooseInitialCloud);
         launchSyncPending=true;
@@ -184,7 +208,7 @@ public class MainActivity extends Activity {
         if(!resumed||!launchSyncPending||isFinishing()||isDestroyed())return;
         launchSyncPending=false;CloudSync.resumeExchange(this);if(!CloudAccess.online(this))return;if(!CloudSync.active())CloudSync.request(this,0);
     }
-    @Override protected void onPause(){resumed=false;foregroundHandler.removeCallbacks(this::startLaunchSync);super.onPause();}
+    @Override protected void onPause(){if(authClipboard!=null)authClipboard.departed();finishStageTurnNow();if(stageTurn!=null)stageTurn.dropBuffers();gestureStage=false;gestureConsumed=false;stageGestureDirection=0;resumed=false;foregroundHandler.removeCallbacks(this::startLaunchSync);super.onPause();}
     @Override protected void onStop(){super.onStop();if(!isChangingConfigurations()&&!exitFinished)CloudSync.syncOnExit(this);}
     @Override protected void onDestroy(){if(networkRecovery!=null)networkRecovery.close();foregroundHandler.removeCallbacksAndMessages(null);if(dropboxListener!=null)dropboxListener.close();CloudSync.detach(this);stagePages.close();super.onDestroy();}
     boolean cloudCanApply(){
@@ -248,13 +272,28 @@ public class MainActivity extends Activity {
         Map<String,String> words=new HashMap<>();for(Song song:songs)words.put(song.id,song.text);
         stagePages.retainCurrent(words);
     }
+    private void writeColors(JSONObject o)throws JSONException{
+        o.put("colorTheme",colorTheme);
+        o.put("stageColorTheme",stageColorTheme);
+        o.put("fontColorTheme",fontColorTheme);
+    }
+    private void rememberColors(){
+        getPreferences(0).edit().putInt("colorTheme",colorTheme).putInt("stageColorTheme",stageColorTheme)
+            .putInt("fontColorTheme",fontColorTheme).apply();
+    }
+    private boolean saveSettings(){
+        if(!save())return false;
+        CloudSync.request(this,1200);
+        return true;
+    }
     private JSONObject serialize() throws JSONException {
         JSONObject o=new JSONObject();o.put("format","setlist");o.put("version",1);
         JSONArray a=new JSONArray(), ps=new JSONArray();
-        for(Song s:songs){JSONObject x=new JSONObject();x.put("id",s.id);x.put("title",s.title);x.put("text",s.text);a.put(x);}
+        for(Song s:songs){JSONObject x=new JSONObject();x.put("id",s.id);x.put("title",s.title);x.put("text",s.text);StageNote.write(x,s.stageNote);a.put(x);}
         for(Program p:programs){JSONObject x=new JSONObject();x.put("id",p.id);x.put("title",p.title);ConcertCodec.write(x,p.sections);ps.put(x);}
         o.put("songs",a);o.put("programs",ps);
         if(freeOrder!=null){freeOrder=FreeSongOrder.reconcile(freeOrder,songIds(songs));o.put("freeOrder",new JSONArray(freeOrder));}o.put("songSort",songSort);o.put("active",currentProgram);o.put("font",fontSize);o.put("light",stageLight);o.put("spacing",lineSpacing);o.put("next",showNext);o.put("showTitle",showTitle);o.put("autoFit",autoFit);
+        writeColors(o);
         // Keep old default-format revisions compatible; optional fields describe only a changed typeface.
         if(!StageFontPlan.isDefault(stageFontFamily,stageFontBold,stageFontItalic)){
             o.put("fontFamily",stageFontFamily);o.put("fontBold",stageFontBold);o.put("fontItalic",stageFontItalic);
@@ -264,7 +303,7 @@ public class MainActivity extends Activity {
         if(!"setlist".equals(o.optString("format"))||o.optInt("version",0)!=1)throw new JSONException("Неизвестный формат резервной копии");
         ArrayList<Song> ss=new ArrayList<>();ArrayList<Program> pp=new ArrayList<>(); HashSet<String> ids=new HashSet<>(), pids=new HashSet<>();
         JSONArray a=o.getJSONArray("songs"), p=o.getJSONArray("programs");
-        for(int i=0;i<a.length();i++){JSONObject x=a.getJSONObject(i);String id=x.getString("id"),title=x.getString("title").trim();if(id.isEmpty()||title.isEmpty()||!ids.add(id))throw new JSONException("Некорректная песня");ss.add(new Song(id,title,x.getString("text")));}
+        for(int i=0;i<a.length();i++){JSONObject x=a.getJSONObject(i);String id=x.getString("id"),title=x.getString("title").trim();if(id.isEmpty()||title.isEmpty()||!ids.add(id))throw new JSONException("Некорректная песня");ss.add(new Song(id,title,x.getString("text"),StageNote.read(x)));}
         for(int i=0;i<p.length();i++){JSONObject x=p.getJSONObject(i);String id=x.getString("id"),title=x.getString("title").trim();if(id.isEmpty()||title.isEmpty()||!pids.add(id))throw new JSONException("Некорректная программа");Program pr=new Program(id,title);pr.sections=ConcertCodec.read(x);for(String sid:pr.sections.flat())if(!ids.contains(sid))throw new JSONException("Песня в программе отсутствует");pp.add(pr);}
         songs.clear();songs.addAll(ss);programs.clear();programs.addAll(pp);
         JSONArray order=o.optJSONArray("freeOrder");freeOrder=null;
@@ -275,6 +314,11 @@ public class MainActivity extends Activity {
         }
         updateStageCacheSongs();
         currentProgram=o.optString("active","");if(program()==null)currentProgram=programs.isEmpty()?"":programs.get(0).id;
+        // Older revisions contain no palettes. Preserve the existing device choices.
+        colorTheme=ThemePalette.normalize(o.optInt("colorTheme",colorTheme));
+        stageColorTheme=ThemePalette.normalize(o.optInt("stageColorTheme",stageColorTheme));
+        fontColorTheme=ThemePalette.normalize(o.optInt("fontColorTheme",fontColorTheme));
+        rememberColors();
         fontSize=Math.max(FONT_MIN,Math.min(FONT_MAX,o.optInt("font",FONT_DEFAULT)));stageLight=o.optBoolean("light",false);lineSpacing=(float)Math.max(1.0,Math.min(2.0,o.optDouble("spacing",1.2)));showNext=o.optBoolean("next",true);showTitle=o.optBoolean("showTitle",true);autoFit=o.optBoolean("autoFit",false);stageFontFamily=StageFontPlan.normalize(o.optString("fontFamily",StageFontPlan.DEFAULT));stageFontBold=o.optBoolean("fontBold",false);stageFontItalic=o.optBoolean("fontItalic",false);
     }
     private void load(){try{deserialize(new JSONObject(new String(CloudData.read(this),StandardCharsets.UTF_8)));}catch(Exception e){toast("Не удалось прочитать сохранённые данные");}}
@@ -297,51 +341,53 @@ public class MainActivity extends Activity {
         return cached;
     }
     private void applyStageFont(TextView view){view.setTypeface(stageTypeface(stageFontFamily,stageFontBold,stageFontItalic));}
-    private TextView action(String label, boolean primary, Runnable fn){ThemePalette palette=ThemePalette.of(stageLight);TextView t=text(label,15,primary?INK:palette.secondaryText,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(13),dp(11),dp(13),dp(11));t.setMinHeight(dp(44));t.setBackground(primary?bg(ACCENT,12):outlined(palette.secondaryButton,palette.secondaryBorder,12));t.setOnClickListener(v->fn.run());return t;}
+    private TextView action(String label, boolean primary, Runnable fn){ThemePalette palette=uiPalette();TextView t=text(label,15,primary?INK:ThemePalette.readableText(palette.secondaryButton,stageLight,fontColorTheme),true);t.setGravity(Gravity.CENTER);t.setPadding(dp(13),dp(11),dp(13),dp(11));t.setMinHeight(dp(44));t.setBackground(primary?bg(ACCENT,12):outlined(palette.secondaryButton,palette.secondaryBorder,12));t.setOnClickListener(v->fn.run());return t;}
     private TextView quiet(String label,Runnable fn){boolean overflow="⋮".equals(label);TextView t=text(label,overflow?OVERFLOW_MENU_SIZE:15,MUTED,true);if(overflow)t.setContentDescription("Меню");t.setGravity(Gravity.CENTER);t.setPadding(dp(12),dp(10),dp(12),dp(10));t.setMinHeight(dp(44));t.setOnClickListener(v->fn.run());return t;}
     // One recognizable back control, using the same action as Android's Back.
-    private View backButton(int color,Runnable fn){
-        BackTriangleView back=new BackTriangleView(this,color,dp(11),-1);
+    private int backIconColor(boolean reading){return reading?stagePalette().back:FG;}
+    private View backButton(Runnable fn){return backButton(fn,false);}
+    private View backButton(Runnable fn,boolean reading){
+        BackTriangleView back=new BackTriangleView(this,backIconColor(reading),dp(11),-1);
         back.setMinimumWidth(dp(48));back.setMinimumHeight(dp(48));
         back.setOnClickListener(v->fn.run());return back;
     }
     private android.content.res.ColorStateList radioTint(){
-        ThemePalette p=ThemePalette.of(stageLight);
+        ThemePalette p=uiPalette();
         return new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{android.R.attr.state_checked},new int[]{}},
             new int[]{p.muted,p.radioChecked,p.radioUnchecked});
     }
     private RadioButton contrastRadio(){
         RadioButton b=new RadioButton(this);b.setButtonTintList(radioTint());return b;
     }
-    /** A compact standalone return row, without a decorative background. */
-    private BackTriangleView menuBackRow(){
-        BackTriangleView back=new BackTriangleView(this,FG,dp(8),dp(22));
-        back.setMinimumHeight(dp(32));return back;
-    }
     private final class BackDialogBuilder extends AlertDialog.Builder {
         private View back;
         private boolean stepBack=false;
         private Runnable onStepBack;
         private String titleText="";
-        private View menuBack;
-        private LinearLayout menuPanel;
-        private BackTriangleView menuTriangle;
-        private TextView menuFirst;
-        private ScrollView menuScroll;
+
         private DialogInterface.OnClickListener menuClick;
         private String[] menuItems;
         private Runnable parent;
         private DialogInterface.OnDismissListener dismissListener;
-        BackDialogBuilder(){super(MainActivity.this);}
-        BackDialogBuilder(int theme){super(MainActivity.this,theme);}
+        BackDialogBuilder(){super(MainActivity.this);applyFontOverlay(getContext());}
+        BackDialogBuilder(int theme){super(MainActivity.this,theme);applyFontOverlay(getContext());}
         @Override public AlertDialog.Builder setTitle(CharSequence title){
             titleText=title.toString();
             LinearLayout header=row();header.setBaselineAligned(false);header.setPadding(dp(8),dp(10),dp(18),dp(2));
-            back=backButton(FG,()->{});header.addView(back,new LinearLayout.LayoutParams(-2,-2));
+            back=backButton(()->{});header.addView(back,new LinearLayout.LayoutParams(-2,-2));
             if(title.length()>0){TextView label=text(title.toString(),DIALOG_HEADER_SP,FG,true);label.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);label.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);weight(header,label);}
             return super.setCustomTitle(header);
         }
         BackDialogBuilder parent(Runnable action){parent=action;return this;}
+        BackDialogBuilder withoutHeaderBack(){
+            back=null;TextView label=text(titleText,DIALOG_HEADER_SP,FG,true);
+            label.setPadding(dp(18),dp(14),dp(18),dp(4));
+            label.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.CENTER_VERTICAL);
+            label.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+            label.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+            super.setCustomTitle(label);return this;
+        }
+        BackDialogBuilder embeddedBack(View view){back=view;super.setCustomTitle(null);return this;}
         BackDialogBuilder onStepBack(Runnable action){onStepBack=action;return this;}
         @Override public AlertDialog.Builder setItems(CharSequence[] items,DialogInterface.OnClickListener listener){
             menuItems=new String[items.length];for(int i=0;i<items.length;i++)menuItems[i]=items[i].toString();
@@ -361,7 +407,7 @@ public class MainActivity extends Activity {
                             item.setCompoundDrawablePadding(dp(16));
                         }
                         // A compound drawable on the left follows the CheckedTextView's checked state.
-                        item.setCompoundDrawableTintList(tint);
+                        item.setCompoundDrawableTintList(tint);item.setTextColor(FG);
                     }
                     return v;
                 }
@@ -370,17 +416,14 @@ public class MainActivity extends Activity {
         }
         private void buildMenu(){
             LinearLayout outer=col();outer.setPadding(dp(8),dp(4),dp(12),dp(8));outer.setGravity(Gravity.CENTER_HORIZONTAL);
-            // Titleless menus use a single custom panel: no framework title-to-content
-            // gap, no stripe, and a fixed independently clickable return row.
+            // Titleless action menus use a compact panel, without a return row.
             LinearLayout panel=null;
             if(titleText.isEmpty()){
                 panel=col();panel.setPadding(dp(8),0,dp(8),0);
-                menuTriangle=menuBackRow();back=menuTriangle;panel.addView(back,new LinearLayout.LayoutParams(-1,dp(32)));
-                menuPanel=panel;
+                back=null;
                 super.setCustomTitle(null);
-                outer.setPadding(dp(0),0,dp(4),dp(8));
+                outer.setPadding(dp(0),dp(8),dp(4),dp(8));
             }
-            menuBack=back;
             LinearLayout entries=col();entries.setPadding(dp(4),0,dp(8),0);
             for(String value:menuItems){
                 TextView label=text(value,16,FG,false);label.setMinHeight(dp(48));label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
@@ -395,49 +438,22 @@ public class MainActivity extends Activity {
                     int available=r-l-label.getPaddingLeft()-label.getPaddingRight();
                     if(available>0)label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,widest>available?max*available/widest:max);
                 });
-                if(menuFirst==null)menuFirst=label;
                 full(entries,label);
             }
             outer.addView(entries,new LinearLayout.LayoutParams(-2,-2));
             ScrollView sc=new ScrollView(MainActivity.this);sc.addView(outer);
-            if(panel!=null){menuScroll=sc;panel.addView(sc,new LinearLayout.LayoutParams(-1,-2));super.setView(panel);}
+            if(panel!=null){panel.addView(sc,new LinearLayout.LayoutParams(-1,-2));super.setView(panel);}
             else super.setView(sc);
             // Store the container so listeners can dismiss the actual dialog before dispatch.
             menuEntries=entries;
         }
         private LinearLayout menuEntries;
-        private void alignMenuTriangle(AlertDialog dialog){
-            if(menuTriangle==null||menuFirst==null||menuScroll==null||menuTriangle.getHeight()==0||menuFirst.getLayout()==null)return;
-            Window window=dialog.getWindow();if(window==null)return;
-            View decor=window.getDecorView();
-            int[] frameAt=new int[2],firstAt=new int[2],rowAt=new int[2];
-            decor.getLocationInWindow(frameAt);menuFirst.getLocationInWindow(firstAt);menuTriangle.getLocationInWindow(rowAt);
-            android.graphics.Rect framePadding=new android.graphics.Rect();
-            android.graphics.drawable.Drawable background=decor.getBackground();
-            if(background!=null)background.getPadding(framePadding);
-            // The dialog background is an inset drawable: its top padding is the
-            // visible upper border, not the transparent outer window margin.
-            android.text.Layout layout=menuFirst.getLayout();
-            int start=layout.getLineStart(0),end=layout.getLineVisibleEnd(0);
-            String firstLine=menuFirst.getText().subSequence(start,end).toString();
-            android.graphics.Rect glyphs=new android.graphics.Rect();
-            menuFirst.getPaint().getTextBounds(firstLine,0,firstLine.length(),glyphs);
-            int glyphTop=firstLine.isEmpty()?menuFirst.getPaint().getFontMetricsInt().ascent:glyphs.top;
-            float firstTextTop=firstAt[1]+menuScroll.getScrollY()+menuFirst.getBaseline()+glyphTop;
-            menuTriangle.alignMenu(frameAt[1]+framePadding.top,firstTextTop,rowAt[1]);
-        }
-
         @Override public AlertDialog.Builder setOnDismissListener(DialogInterface.OnDismissListener listener){dismissListener=listener;return this;}
         @Override public AlertDialog create(){
             if(menuItems!=null)buildMenu();
             AlertDialog dialog=super.create();trackedDialog=dialog;
-            if(menuPanel!=null){
-                // All dimensions stay as in 1.8.8. Recalculate before drawing on
-                // the actual device, including relayout after a font/size change.
-                menuPanel.getViewTreeObserver().addOnPreDrawListener(()->{alignMenuTriangle(dialog);return true;});
-            }
-            if(menuBack!=null){
-                back=menuBack;for(int i=0;i<menuEntries.getChildCount();i++){final int index=i;
+            if(menuEntries!=null){
+                for(int i=0;i<menuEntries.getChildCount();i++){final int index=i;
                     menuEntries.getChildAt(i).setOnClickListener(v->{dialog.dismiss();menuClick.onClick(dialog,index);});
                 }
             }
@@ -482,11 +498,11 @@ public class MainActivity extends Activity {
         heading.setGravity((centered?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.CENTER_VERTICAL);
         heading.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         heading.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
-        return new AlertDialog.Builder(this).setCustomTitle(heading).setCancelable(false);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this);applyFontOverlay(builder.getContext());return builder.setCustomTitle(heading).setCancelable(false);
     }
-    private BackDialogBuilder editorDialog(String title){
-        int theme=getResources().getIdentifier(stageLight?"EditorDialogLight":"EditorDialogDark","style",getPackageName());
-        BackDialogBuilder b=new BackDialogBuilder(theme);b.setTitle(title);return b;
+    private BackDialogBuilder editorDialog(View back){
+        int theme=getResources().getIdentifier(uiPalette().editorStyle(),"style",getPackageName());
+        return new BackDialogBuilder(theme).embeddedBack(back);
     }
     private void gap(LinearLayout l,int n){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(n)));}
     private void hgap(LinearLayout l,int n){l.addView(new View(this),new LinearLayout.LayoutParams(dp(n),1));}
@@ -495,12 +511,17 @@ public class MainActivity extends Activity {
     private void full(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(-1,-2));}
     private void scroll(LinearLayout l,LinearLayout content){ScrollView sc=new ScrollView(this);activeListScroll=sc;sc.setFillViewport(true);sc.setClipToPadding(false);sc.addView(content,new ScrollView.LayoutParams(-1,-2));l.addView(sc,new LinearLayout.LayoutParams(-1,0,1));}
     private void applyUiTheme(){
-        if(appliedLight!=null&&appliedLight==stageLight)return;
-        ThemePalette p=ThemePalette.of(stageLight);
-        BG=p.background;PANEL=p.panel;LINE=p.border;FG=p.foreground;MUTED=p.muted;DRAG=p.drag;
-        int style=getResources().getIdentifier(stageLight?"AppThemeLight":"AppTheme","style",getPackageName());
+        if(appliedLight!=null&&appliedLight==stageLight&&appliedColorTheme==colorTheme&&appliedFontColorTheme==fontColorTheme)return;
+        ThemePalette p=uiPalette();
+        BG=p.background;PANEL=p.panel;LINE=p.border;FG=ThemePalette.fontColor(stageLight,fontColorTheme);
+        MUTED=ThemePalette.subdued(BG,FG,.80,4.5);DRAG=p.drag;ACCENT=p.primary;INK=ThemePalette.readableText(ACCENT,stageLight,fontColorTheme);
+        int style=getResources().getIdentifier(p.appStyle(),"style",getPackageName());
         if(style!=0)setTheme(style);
-        appliedLight=stageLight;
+        applyFontOverlay(this);appliedLight=stageLight;appliedColorTheme=colorTheme;appliedFontColorTheme=fontColorTheme;
+    }
+    private void applyFontOverlay(Context context){
+        int style=getResources().getIdentifier(ThemePalette.fontStyle(stageLight,fontColorTheme),"style",getPackageName());
+        if(style!=0)context.getTheme().applyStyle(style,true);
     }
     private int systemBarAppearance(){
         if(!stageLight)return 0;
@@ -548,7 +569,7 @@ public class MainActivity extends Activity {
         body=col();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         if(page.equals("repertoire"))renderRepertoire();else if(page.equals("program"))renderProgram();else renderPrograms();
         syncStrip=col();syncStrip.setGravity(Gravity.CENTER_HORIZONTAL);syncStrip.setPadding(0,dp(2),0,dp(2));
-        syncSpinner=new SearchSpinnerView(this);
+        syncSpinner=new SearchSpinnerView(this);syncSpinner.colors(uiPalette());
         syncStrip.addView(syncSpinner,new LinearLayout.LayoutParams(dp(64),dp(64)));
         syncBanner=text("",12,MUTED,false);syncBanner.setPadding(dp(6),dp(4),dp(6),dp(4));syncBanner.setGravity(Gravity.CENTER);
         syncStrip.addView(syncBanner,new LinearLayout.LayoutParams(-2,-2));full(root,syncStrip);syncBanner.setOnClickListener(v->openSyncStatus());
@@ -559,6 +580,9 @@ public class MainActivity extends Activity {
     private void installCrossingSurface(){
         FrameLayout workSurface=new FrameLayout(this);
         workSurface.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        if(stageRoot!=null&&root==stageRoot){
+            stageTurn=new StageTurnView(this);workSurface.addView(stageTurn,new FrameLayout.LayoutParams(-1,-1));
+        }
         if(crossingView==null){
             crossingView=new SyncCrossingView(this);
             crossingView.setOnClickListener(v->{if(CloudSync.visual().phase==SyncVisualPlan.Phase.FAILED)showCloud();});
@@ -568,7 +592,7 @@ public class MainActivity extends Activity {
         workSurface.addView(crossingView,new FrameLayout.LayoutParams(-1,dp(68),Gravity.BOTTOM));
         setContentView(workSurface);
     }
-    private void tab(LinearLayout l,String label,String target){boolean selected=target.equals(page)||(target.equals("programs")&&page.equals("program"));ThemePalette palette=ThemePalette.of(stageLight);TextView t=text(label,13,selected?palette.selectedTabText:palette.unselectedTabText,true);SpannableString caption=new SpannableString(label);int countAt=label.lastIndexOf(" (");if(countAt>=0)caption.setSpan(new android.text.style.RelativeSizeSpan(.83f),countAt+1,label.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);t.setText(caption);t.setMaxLines(1);t.setEllipsize(TextUtils.TruncateAt.END);t.setGravity(Gravity.CENTER);t.setPadding(dp(4),dp(11),dp(4),dp(11));int fill=selected?palette.selectedTab:palette.unselectedTab;int edge=selected?palette.selectedTabBorder:palette.unselectedTabBorder;t.setBackground(stageLight?outlined(fill,edge,10):bg(fill,10));t.setOnClickListener(v->{page=target;render();});weight(l,t);}
+    private void tab(LinearLayout l,String label,String target){boolean selected=target.equals(page)||(target.equals("programs")&&page.equals("program"));ThemePalette palette=uiPalette();TextView t=text(label,13,selected?ThemePalette.readableText(palette.selectedTab,stageLight,fontColorTheme):ThemePalette.subdued(palette.unselectedTab,FG,.80,4.5),true);SpannableString caption=new SpannableString(label);int countAt=label.lastIndexOf(" (");if(countAt>=0)caption.setSpan(new android.text.style.RelativeSizeSpan(.83f),countAt+1,label.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);t.setText(caption);t.setMaxLines(1);t.setEllipsize(TextUtils.TruncateAt.END);t.setGravity(Gravity.CENTER);t.setPadding(dp(4),dp(11),dp(4),dp(11));int fill=selected?palette.selectedTab:palette.unselectedTab;int edge=selected?palette.selectedTabBorder:palette.unselectedTabBorder;t.setBackground(stageLight?outlined(fill,edge,10):bg(fill,10));t.setOnClickListener(v->{page=target;render();});weight(l,t);}
     private static final float HEADER_MAX_SP=22f, DIALOG_HEADER_SP=20f;
     private TextView concertHeaderTitle(String value){
         TextView title=text(value,HEADER_MAX_SP,FG,true);
@@ -615,9 +639,10 @@ public class MainActivity extends Activity {
     }
     private void fillSongRows(){songRows.removeAllViews();ArrayList<Song> ordered=orderedSongs(),found=visibleSongs(ordered);
         if(found.isEmpty()){if(!songs.isEmpty())empty(songRows,"Ничего не найдено");return;}
-        for(int i=0;i<found.size();i++){final int index=i;Song s=found.get(i);LinearLayout item=row();item.setTag(new ListRow(s.id,index));item.setPadding(dp(4),dp(5),dp(0),dp(5));
+        for(int i=0;i<found.size();i++){final int index=i;Song s=found.get(i);LinearLayout item=row();item.setTag(new ListRow(s.id,index));item.setPadding(0,dp(5),0,dp(5));
             TextView grip=null;if(songSort==SongSortPlan.FREE){grip=dragGrip("Перетащить песню "+s.title);item.addView(grip);}
-            LinearLayout info=col();TextView title=text((ordered.indexOf(s)+1)+". "+s.title,18,FG,true);full(info,title);TextView preview=text(s.text.replaceAll("\\s+"," ").trim(),13,MUTED,false);preview.setMaxLines(1);preview.setEllipsize(TextUtils.TruncateAt.END);full(info,preview);weight(item,info);info.setOnClickListener(v->startStandalone(s));item.addView(quiet("⋮",()->songMenu(s)));full(songRows,item);line(songRows);
+            TextView number=rowNumber(ordered.indexOf(s),ordered.size());item.addView(number);number.setOnClickListener(v->startStandalone(s));
+            LinearLayout info=col();TextView title=text(s.title,18,FG,true);full(info,title);TextView preview=new SongPreviewView(this,s.text,MUTED);full(info,preview);weight(item,info);info.setOnClickListener(v->startStandalone(s));item.addView(quiet("⋮",()->songMenu(s)));full(songRows,item);line(songRows);
             if(grip!=null)bindDrag(grip,item,songRows,activeListScroll,index,found.size(),dest->{
                 if(freeOrder==null)freeOrder=songIds(alphabeticSongs());
                 ArrayList<String> previous=new ArrayList<>(freeOrder);
@@ -633,7 +658,7 @@ public class MainActivity extends Activity {
         String[] names=new String[items.size()];for(int i=0;i<names.length;i++)names[i]=items.get(i).optString("title");
         backDialog("Корзина · 30 дней").setItems(names,(d,i)->{
             JSONObject x=items.get(i);backDialog("Восстановить «"+names[i]+"»?").setMessage("Песня будет добавлена в репертуар. При необходимости добавьте её обратно в концертные программы.").setNegativeButton("Отмена",null).setPositiveButton("Восстановить",(a,b)->{
-                String id=x.optString("id");if(id.isEmpty()||song(id)!=null)id=uuid();songs.add(new Song(id,x.optString("title"),x.optString("text")));saveSong();render();
+                String id=x.optString("id");if(id.isEmpty()||song(id)!=null)id=uuid();songs.add(new Song(id,x.optString("title"),x.optString("text"),StageNote.read(x)));saveSong();render();
             }).show();
         }).show();
     }
@@ -691,16 +716,25 @@ public class MainActivity extends Activity {
         Window w=d.getWindow();if(w==null)return;
         // A non-floating window with MATCH_PARENT measures into the space left by the IME,
         // instead of retaining the pre-keyboard fixed height of the old alert window.
-        w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS|
+            WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS|WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        int surface=uiPalette().dialogBackground;
+        w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(surface));
+        w.getDecorView().setPadding(0,0,0,0);
+        w.setStatusBarColor(surface);
+        // Android API 24/25 only supports light navigation icons; keep contrast there.
+        w.setNavigationBarColor(stageLight&&Build.VERSION.SDK_INT<26?0xff111417:surface);
+        if(Build.VERSION.SDK_INT>=29){w.setStatusBarContrastEnforced(false);w.setNavigationBarContrastEnforced(false);}
         w.getDecorView().setSystemUiVisibility(systemBarAppearance());
         w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         w.setGravity(Gravity.CENTER);
     }
-    private void editSong(Song s){editSong(s,s==null?this::addSongMenu:()->songMenu(s));}
+    private void editSong(Song s){editSong(s,s==null?this::addSongMenu:null);}
     private void editSong(Song s,Runnable parent){openLyricEditor(s,parent,false);}
     private TextView editorAction(String label){
-        TextView t=text(label,14,stageLight?0xff285968:0xffb5d9e7,true);
+        TextView t=text(label,14,FG,true);
         t.setGravity(Gravity.CENTER);t.setMinHeight(dp(48));t.setPadding(dp(6),dp(8),dp(6),dp(8));
         t.setSingleLine(true);t.setMaxLines(1);
         android.util.TypedValue selectable=new android.util.TypedValue();
@@ -714,21 +748,87 @@ public class MainActivity extends Activity {
         });
         return t;
     }
+    private TextView lyricMenuAction(String label){
+        TextView t=text(label,16,FG,false);
+        t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);t.setIncludeFontPadding(false);
+        t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);
+        android.util.TypedValue selectable=new android.util.TypedValue();
+        if(getTheme().resolveAttribute(android.R.attr.selectableItemBackground,selectable,true))t.setBackgroundResource(selectable.resourceId);
+        return t;
+    }
+    // A real, symmetric icon: independent of font metrics and centered in the existing touch target.
+    private static final class EditorChevron extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path=new Path();
+        private final float density;
+        private boolean expanded;
+        EditorChevron(Context context,int color){
+            super(context);
+            density=getResources().getDisplayMetrics().density;
+            paint.setColor(color);paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2f*density);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+        void setExpanded(boolean value){expanded=value;invalidate();}
+        @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float cx=getWidth()/2f,cy=getHeight()/2f;
+            float halfWidth=7f*density,halfHeight=3.5f*density*(expanded?-1f:1f);
+            path.reset();path.moveTo(cx-halfWidth,cy-halfHeight);
+            path.lineTo(cx,cy+halfHeight);path.lineTo(cx+halfWidth,cy-halfHeight);
+            canvas.drawPath(path,paint);
+        }
+    }
     private void openLyricEditor(Song s,Runnable parent,boolean fromStage){
         LinearLayout c=col();c.setPadding(dp(18),dp(8),dp(18),dp(6));
         EditText title=field("Название",s==null?"":s.title,false);disableSongSuggestions(title,false);
         EditText lyric=lyricEditor(s,editorReference(s));
+        EditText note=field("",s==null?"":s.stageNote,false);disableSongSuggestions(note,false);
+        note.setSingleLine(true);note.setHorizontallyScrolling(true);
+        note.setContentDescription("Сценическая пометка");
+        note.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        note.setTextColor(FG);
+        note.setIncludeFontPadding(false);note.setMinHeight(0);note.setMinimumHeight(0);
+        note.setGravity(Gravity.CENTER);note.setPadding(dp(5),0,dp(5),0);
         SongDraft draft=songDrafts.get(s==null?"":s.id);
-        if(draft!=null){if(title!=null)title.setText(draft.title);lyric.setText(draft.text);}
-        if(title!=null){full(c,title);gap(c,10);}
-        c.addView(lyric,new LinearLayout.LayoutParams(-1,0,1));
-        gap(c,6);line(c);
-        LinearLayout buttons=row();TextView saveButton=editorAction(s==null?"СОХРАНИТЬ":"СОХРАНИТЬ ИЗМЕНЕНИЯ"),cancelButton=editorAction("ОТМЕНА");
-        buttons.addView(saveButton,new LinearLayout.LayoutParams(0,-2,3));
-        buttons.addView(cancelButton,new LinearLayout.LayoutParams(0,-2,2));full(c,buttons);
-        Runnable remember=()->rememberDraft(s,title==null?s.title:title.getText().toString(),lyric.getText().toString());
-        String heading=s==null?"Новая песня":"";
-        AlertDialog d=editorDialog(heading).parent(parent).onStepBack(remember)
+        if(draft!=null){title.setText(draft.title);lyric.setText(draft.text);note.setText(draft.stageNote);}
+        LinearLayout titleRow=row();titleRow.setBackground(outlined(PANEL,LINE,10));
+        title.setBackgroundColor(Color.TRANSPARENT);weight(titleRow,title);
+        EditorChevron toggle=new EditorChevron(this,title.getCurrentTextColor());
+        toggle.setContentDescription("Открыть меню редактирования");
+        titleRow.addView(toggle,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        View editorBack=backButton(()->{});
+        LinearLayout header=row();header.setBaselineAligned(false);
+        header.addView(editorBack,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        weight(header,titleRow);full(c,header);
+        LinearLayout menu=col();menu.setBackground(bg(uiPalette().editorMenu,12));
+        menu.setPadding(dp(12),dp(4),dp(12),dp(4));
+        int rowHeight=dp(44);
+        LinearLayout noteRow=row();noteRow.setBaselineAligned(false);
+        TextView label=text("Сценическая пометка",16,FG,false);label.setIncludeFontPadding(false);
+        label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        label.setSingleLine(true);label.setEllipsize(TextUtils.TruncateAt.END);
+        noteRow.addView(label,new LinearLayout.LayoutParams(0,-1,1));
+        noteRow.addView(note,new LinearLayout.LayoutParams(dp(76),dp(30)));
+        menu.addView(noteRow,new LinearLayout.LayoutParams(-1,rowHeight));
+        TextView saveButton=lyricMenuAction("Сохранить изменения"),cancelButton=lyricMenuAction("Отмена");
+        menu.addView(saveButton,new LinearLayout.LayoutParams(-1,rowHeight));
+        menu.addView(cancelButton,new LinearLayout.LayoutParams(-1,rowHeight));
+        full(c,menu);menu.setVisibility(View.GONE);
+        toggle.setOnClickListener(v->{
+            boolean expand=menu.getVisibility()!=View.VISIBLE;
+            if(!expand&&note.hasFocus()){
+                ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(note.getWindowToken(),0);
+                note.clearFocus();lyric.requestFocus();
+            }
+            menu.setVisibility(expand?View.VISIBLE:View.GONE);
+            toggle.setExpanded(expand);
+            toggle.setContentDescription(expand?"Закрыть меню редактирования":"Открыть меню редактирования");
+        });
+        gap(c,10);c.addView(lyric,new LinearLayout.LayoutParams(-1,0,1));
+        Runnable remember=()->rememberDraft(s,title.getText().toString(),lyric.getText().toString(),note.getText().toString());
+        if(s==null)title.setContentDescription("Новая песня — название");
+        AlertDialog d=editorDialog(editorBack).parent(parent).onStepBack(remember)
             .setOnDismissListener(v->{if(fromStage&&"stage".equals(page))immersive();})
             .setView(c).create();
         d.setCanceledOnTouchOutside(false);
@@ -739,17 +839,17 @@ public class MainActivity extends Activity {
                 public void onTextChanged(CharSequence value,int start,int before,int count){remember.run();saveButton.setEnabled(hasDraft(s));saveButton.setAlpha(hasDraft(s)?1f:.45f);}
                 public void afterTextChanged(Editable value){}
             };
-            lyric.addTextChangedListener(watcher);if(title!=null)title.addTextChangedListener(watcher);
+            lyric.addTextChangedListener(watcher);title.addTextChangedListener(watcher);note.addTextChangedListener(watcher);
             remember.run();saveButton.setEnabled(hasDraft(s));saveButton.setAlpha(hasDraft(s)?1f:.45f);
             View.OnClickListener commit=w->{
                 remember.run();
-                if(title!=null&&title.getText().toString().trim().isEmpty()){title.setError("Введите название");return;}
+                if(title.getText().toString().trim().isEmpty()){title.setError("Введите название");return;}
                 if(!hasDraft(s)){d.dismiss();return;}
-                if(commitDraft(s,fromStage,false))d.dismiss();
+                if(commitDraft(s,fromStage))d.dismiss();
             };
             saveButton.setOnClickListener(commit);
             cancelButton.setOnClickListener(w->{discardDraft(s);d.dismiss();});
-        });d.show();
+        });largeEditorWindow(d);d.show();
     }
     private static String partName(int part){return "Отделение "+(part+1);}
     private String[] partLabels(Program p){
@@ -770,7 +870,8 @@ public class MainActivity extends Activity {
     }
     interface ProgramAction {void applied(Program p);}
     private void newProgram(ProgramAction done){nameProgram(null,done);}
-    private void nameProgram(Program p,ProgramAction done){
+    private void nameProgram(Program p,ProgramAction done){nameProgram(p,done,p==null?null:()->programMenu(p));}
+    private void nameProgram(Program p,ProgramAction done,Runnable parent){
         LinearLayout c=col();c.setPadding(dp(18),dp(8),dp(18),dp(8));EditText e=field("Название концерта",p==null?"":p.title,false);full(c,e);gap(c,12);
         full(c,text("Количество отделений",15,FG,true));gap(c,6);
         final int[] selected={p==null?1:p.sections.count()};
@@ -781,7 +882,7 @@ public class MainActivity extends Activity {
         LinearLayout buttons=row();TextView saveButton=editorAction("СОХРАНИТЬ"),cancelButton=editorAction("ОТМЕНА");
         buttons.addView(saveButton,new LinearLayout.LayoutParams(0,-2,1));
         buttons.addView(cancelButton,new LinearLayout.LayoutParams(0,-2,1));full(c,buttons);
-        AlertDialog d=backDialog(p==null?"Новый концерт":"Настройки концерта").parent(p==null?null:()->programMenu(p)).setView(c).create();
+        AlertDialog d=backDialog(p==null?"Новый концерт":"Настройки концерта").parent(parent).setView(c).create();
         saveButton.setOnClickListener(w->{String name=e.getText().toString().trim();if(name.isEmpty()){e.setError("Введите название");return;}Program out=p;if(p==null){out=new Program(uuid(),name);programs.add(out);editingPart=0;}else p.title=name;out.sections.resize(selected[0]);editingPart=out.sections.clamp(editingPart);currentProgram=out.id;if(!save())return;d.dismiss();done.applied(out);});
         cancelButton.setOnClickListener(w->d.dismiss());
         d.show();
@@ -790,7 +891,7 @@ public class MainActivity extends Activity {
     private ListScrollAnchor currentAnchor(){return pendingListAnchor!=null?pendingListAnchor:captureListAnchor(activeListScroll);}
     private void returnToConcerts(){nextListAnchor=concertListAnchor;concertListAnchor=null;page="programs";render();}
     private void renderPrograms(){
-        full(body,action("Новый концерт",true,()->{concertListAnchor=currentAnchor();newProgram(p->{page="program";render();});}));gap(body,14);LinearLayout list=col();scroll(body,list);ScrollView sc=activeListScroll;
+        LinearLayout list=col();scroll(body,list);ScrollView sc=activeListScroll;
         if(programs.isEmpty())return;
         for(int i=0;i<programs.size();i++){final int index=i;Program p=programs.get(i);LinearLayout item=row();item.setTag(new ListRow(p.id,i));item.setPadding(0,dp(5),dp(0),dp(5));
             TextView grip=dragGrip("Перетащить концерт "+p.title);item.addView(grip);item.addView(rowNumber(i,programs.size()));
@@ -799,13 +900,10 @@ public class MainActivity extends Activity {
         }
     }
     private void programMenu(Program p){
-        boolean online=CloudAccess.online(this);
-        String[] items=online?new String[]{"Настройки концерта","Синхронизировать","Экспорт концерта","Удалить концерт"}:new String[]{"Настройки концерта","Экспорт концерта","Удалить концерт"};
-        backDialog("").setItems(items,(d,selected)->{
-            int i=!online&&selected>0?selected+1:selected;
+        String[] items={"Настройки концерта","Экспорт концерта","Удалить концерт"};
+        backDialog("").setItems(items,(d,i)->{
             if(i==0){if(!p.id.equals(currentProgram)&&"programs".equals(page))editingPart=0;nameProgram(p,x->render());}
-            else if(i==1)manualSync();
-            else if(i==2)exportConcert(p);
+            else if(i==1)exportConcert(p);
             else backDialog("Удалить концерт?").setMessage("Песни останутся в репертуаре.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(a,b)->{
                 programs.remove(p);if(p.id.equals(currentProgram)){currentProgram=programs.isEmpty()?"":programs.get(0).id;editingPart=0;}save();if("program".equals(page))returnToConcerts();else render();
             }).show();
@@ -815,7 +913,7 @@ public class MainActivity extends Activity {
         Program p=program();if(p==null){page="programs";render();return;}
         editingPart=p.sections.clamp(editingPart);
         final int part=editingPart;ArrayList<String> ids=p.sections.part(part);
-        LinearLayout top=row();top.setBaselineAligned(false);View back=backButton(FG,this::returnToConcerts);
+        LinearLayout top=row();top.setBaselineAligned(false);View back=backButton(this::returnToConcerts);
         top.addView(back,new LinearLayout.LayoutParams(dp(54),-2));
         weight(top,concertHeaderTitle(p.title));
         TextView overflow=quiet("⋮",()->programMenu(p));overflow.setPadding(0,dp(10),0,dp(10));
@@ -900,7 +998,7 @@ public class MainActivity extends Activity {
         if(next!=part){editingPart=next;pendingListAnchor=null;render();}
     }
     private TextView dragGrip(String description){TextView grip=quiet("≡",()->{});grip.setTextSize(GRIP_SIZE);grip.setMinWidth(dp(54));grip.setMinHeight(dp(54));grip.setContentDescription(description);return grip;}
-    private TextView rowNumber(int index,int total){TextView n=text((index+1)+".",19,MUTED,true);n.setSingleLine(true);int width=Math.max(dp(35),(int)Math.ceil(n.getPaint().measureText(total+"."))+dp(6));n.setLayoutParams(new LinearLayout.LayoutParams(width,-2));return n;}
+    private TextView rowNumber(int index,int total){TextView n=text((index+1)+".",19,FG,true);n.setSingleLine(true);int width=Math.max(dp(35),(int)Math.ceil(n.getPaint().measureText(total+"."))+dp(6));n.setLayoutParams(new LinearLayout.LayoutParams(width,-2));return n;}
     interface DragMove{void move(int destination);}
     private void bindDrag(TextView grip,LinearLayout item,LinearLayout list,ScrollView sc,int index,int size,DragMove move){
         grip.setOnTouchListener(new View.OnTouchListener(){
@@ -970,8 +1068,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<actions.length;i++)labels[i]=actions[i].label;
         songOptions(s,"",labels,(d,which)->{
             switch(actions[which]){
-                case EDIT:editSong(s,()->concertSongMenu(p,part,index,s,sc));break;
-                case SYNC:manualSync();break;
+                case EDIT:editSong(s,null);break;
                 case REMOVE:p.sections.part(part).remove(index);save();render();break;
                 case MOVE:moveSongToPart(p,part,index,sc);break;
             }
@@ -992,39 +1089,53 @@ public class MainActivity extends Activity {
     private int immersiveFlags(){return View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|systemBarAppearance();}
     private void immersive(){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().getDecorView().setSystemUiVisibility(immersiveFlags());}
     private int stageSide(){return dp(autoFit?8:20);}
-    private int stageBottom(){return dp(autoFit?2:4);}
-    private StageHeaderView newStageHeader(){return new StageHeaderView(this,stageSide(),dp(2),dp(2));}
-    private String stagePosition(int index){
-        return repertoireStage()?null:program().sections.positionLabel(index);
-    }
-    private void configureStageHeader(StageHeaderView lead,Song s,String positionLabel){
-        LinearLayout left=row();left.setBaselineAligned(false);
-        left.addView(backButton(FG,this::onBackPressed),new LinearLayout.LayoutParams(dp(48),dp(48)));
-        if(positionLabel!=null){
-            TextView position=text(positionLabel,14,MUTED,true);position.setSingleLine(true);position.setIncludeFontPadding(false);
-            position.setGravity(Gravity.CENTER_VERTICAL);left.addView(position,new LinearLayout.LayoutParams(-2,-2));
+    private StageViewportPlan.Edge stageEdges(){return stageEdges(getWindow().getDecorView().getRootWindowInsets());}
+    private StageViewportPlan.Edge stageEdges(WindowInsets insets){
+        int left=0,right=0,cutout=0;
+        boolean known=Build.VERSION.SDK_INT>=31&&insets!=null;
+        if(Build.VERSION.SDK_INT>=28&&insets!=null&&insets.getDisplayCutout()!=null)
+            cutout=insets.getDisplayCutout().getSafeInsetBottom();
+        if(known){
+            RoundedCorner l=insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
+            RoundedCorner r=insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
+            if(l!=null)left=l.getRadius();if(r!=null)right=r.getRadius();
         }
+        return StageViewportPlan.edges(dp(autoFit?2:4),dp(16),known,left,right,cutout,stageSide(),dp(2));
+    }
+    private StageHeaderView newStageHeader(){return new StageHeaderView(this,stageSide(),dp(2),dp(2));}
+    private void configureStageHeader(StageHeaderView lead,Song s){
+        LinearLayout left=row();left.setBaselineAligned(false);
+        left.addView(backButton(this::onBackPressed,true),new LinearLayout.LayoutParams(dp(48),dp(48)));
         TextView title=null;
         if(showTitle){
-            title=text(s.title,autoFit?20:Math.min(fontSize+4,22),FG,true);
+            title=text(s.title,StageViewportPlan.titleSize(autoFit,fontSize),stagePalette().foreground,true);
             title.setIncludeFontPadding(false);title.setSingleLine(false);
             title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
             title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
             title.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
             title.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.TOP);
         }
-        TextView settings=text("⋮",OVERFLOW_MENU_SIZE,MUTED,true);settings.setGravity(Gravity.CENTER);
+        TextView settings=text("⋮",OVERFLOW_MENU_SIZE,stagePalette().muted,true);settings.setGravity(Gravity.CENTER);
         settings.setIncludeFontPadding(false);settings.setMinWidth(dp(48));settings.setMinHeight(dp(48));
         settings.setContentDescription("Меню сцены");settings.setOnClickListener(v->stageMenu());
         lead.content(left,title,settings);
     }
     private void fillStageHeader(StageHeaderView lead,int index){
-        Song s=stageSongAt(index);if(s!=null)configureStageHeader(lead,s,stagePosition(index));
+        Song s=stageSongAt(index);if(s!=null)configureStageHeader(lead,s);
     }
-    private LinearLayout footer(String nextLabel){
-        LinearLayout foot=col();if(nextLabel==null)return foot;
-        foot.setPadding(0,dp(5),0,0);
-        TextView f=text(nextLabel,13,MUTED,false);f.setGravity(Gravity.CENTER);f.setMaxLines(2);f.setEllipsize(TextUtils.TruncateAt.END);full(foot,f);
+    private int stageHeaderOverlap(StageHeaderView lead){return lead.compactOverlap(dp(10),dp(2),dp(52));}
+    private int stageHeaderHeight(StageHeaderView lead,int width){return measuredHeight(lead,width)-stageHeaderOverlap(lead);}
+    private LinearLayout footer(String nextLabel,Program p,int index,Song song,StageViewportPlan.Edge edge){
+        LinearLayout foot=col();
+        // Retain the separate, optional next-song display exactly as before.
+        if(nextLabel!=null){
+            LinearLayout next=col();next.setPadding(0,dp(5),0,0);
+            TextView f=text(nextLabel,13,stagePalette().muted,false);f.setGravity(Gravity.CENTER);f.setMaxLines(2);f.setEllipsize(TextUtils.TruncateAt.END);full(next,f);full(foot,next);
+        }
+        String position=p==null?null:StageViewportPlan.positionLabel(p.sections.partAt(index),p.sections.numberInPart(index));
+        String compact=p==null?null:p.sections.positionLabel(index);
+        String note=song==null?null:song.stageNote;
+        full(foot,new StageInfoView(this,position,compact,note,stagePalette().muted,stagePalette().note,edge,dp(2),dp(24),dp(18),dp(8)));
         return foot;
     }
     private LinearLayout makeStageFooter(int index){
@@ -1039,13 +1150,15 @@ public class MainActivity extends Activity {
                 value=(nextPart?partName(p.sections.partAt(nextIndex))+" · ":"Следующая: ")+p.sections.numberInPart(nextIndex)+". "+nextSong.title;
             }else value=stageSection!=StageNavigation.ALL_SECTIONS&&sections?"Конец отделения":"Конец концерта";
         }
-        return footer(value);
+        return footer(value,p,index,stageSongAt(index),stageEdge);
     }
     private void updateStageFooter(int index){stageFoot.removeAllViews();stageFoot.addView(makeStageFooter(index),new FrameLayout.LayoutParams(-1,-2));}
     private void clearStageShell(){
         if(stageRoot==null)return;
+        cancelStageTurn();if(stageTurn!=null)stageTurn.dropBuffers();stageTurn=null;
+        gestureStage=false;gestureConsumed=false;stageGestureDirection=0;
         stageGeneration++;stageNavigationTicket++;stageWarmTicket++;stagePendingIndex=-1;stageCurrentKey=null;
-        stagePages.cancelQueued();stageRoot=null;stageHeader=null;stageFoot=null;stageScroll=null;stageLyrics=null;stageLoading=null;
+        stagePages.cancelQueued();stageRoot=null;stageHeader=null;stageFoot=null;stageEdge=null;stageScroll=null;stageLyrics=null;stageLoading=null;
     }
     private void renderStage(){
         if(!repertoireStage()&&program()!=null){
@@ -1053,14 +1166,21 @@ public class MainActivity extends Activity {
         }
         if(stageSong()==null){exitStage();return;}
         stageWarmTicket++;stagePages.cancelQueued();clearStageShell();applyUiTheme();immersive();
-        stageRoot=col();root=stageRoot;root.setBackgroundColor(BG);
-        root.setPadding(0,0,0,stageBottom());
+        StageColumn stageColumn=new StageColumn(this,dp(10),dp(2),dp(52));
+        stageRoot=stageColumn;root=stageRoot;root.setBackgroundColor(stagePalette().background);
+        stageEdge=stageEdges();
+        final LinearLayout insetRoot=stageRoot;
+        insetRoot.setOnApplyWindowInsetsListener((v,insets)->{
+            StageViewportPlan.Edge edge=stageEdges(insets);
+            if(v==stageRoot&&!edge.same(stageEdge)){cancelStageTurn();stageEdge=edge;if(stageFoot!=null)updateStageFooter(stageIndex);}
+            return v.onApplyWindowInsets(insets);
+        });
         stageHeader=newStageHeader();fillStageHeader(stageHeader,stageIndex);full(root,stageHeader);
         FrameLayout viewport=new FrameLayout(this);
         stageScroll=new ScrollView(this);stageScroll.setFillViewport(false);stageScroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);stageScroll.setVerticalScrollBarEnabled(false);
         stageLyrics=new StageLyricsView(this);stageScroll.addView(stageLyrics,new ScrollView.LayoutParams(-1,-2));
         viewport.addView(stageScroll,new FrameLayout.LayoutParams(-1,-1));
-        stageLoading=text("Подготовка текста…",14,MUTED,false);stageLoading.setGravity(Gravity.CENTER);
+        stageLoading=text("Подготовка текста…",14,stagePalette().muted,false);stageLoading.setGravity(Gravity.CENTER);
         viewport.addView(stageLoading,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
         stageLoading.setOnClickListener(v->{stageCurrentKey=null;requestCurrentStagePage();});
         LinearLayout.LayoutParams viewportParams=new LinearLayout.LayoutParams(-1,0,1);
@@ -1068,19 +1188,20 @@ public class MainActivity extends Activity {
         stageFoot=new FrameLayout(this);updateStageFooter(stageIndex);
         LinearLayout.LayoutParams footerParams=new LinearLayout.LayoutParams(-1,-2);
         footerParams.setMargins(stageSide(),0,stageSide(),0);root.addView(stageFoot,footerParams);
+        stageColumn.compact(stageHeader,viewport,stageFoot);
         final ScrollView sc=stageScroll;
         sc.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(sc==stageScroll&&(r-l!=or-ol||b-t!=ob-ot))requestCurrentStagePage();
         });
-        installCrossingSurface();updateSyncBanner();sc.post(()->{if(sc==stageScroll)requestCurrentStagePage();});
+        installCrossingSurface();insetRoot.requestApplyInsets();updateSyncBanner();sc.post(()->{if(sc==stageScroll)requestCurrentStagePage();});
     }
     private StagePageKey stageKey(int index,boolean actual){
         if(stageRoot==null||stageScroll==null)return null;
         Song s=stageSongAt(index);if(s==null)return null;
         int w=stageScroll.getWidth(),h=stageScroll.getHeight();
         if(!actual&&w>0&&h>0){
-            StageHeaderView lead=newStageHeader();configureStageHeader(lead,s,stagePosition(index));
-            h+=stageHeader.getHeight()-measuredHeight(lead,stageRoot.getWidth());
+            StageHeaderView lead=newStageHeader();configureStageHeader(lead,s);
+            h+=stageHeader.getHeight()-stageHeaderOverlap(stageHeader)-stageHeaderHeight(lead,stageRoot.getWidth());
             h+=stageFoot.getHeight()-measuredHeight(makeStageFooter(index),w);
         }
         return keyForSong(s,w,h);
@@ -1091,7 +1212,7 @@ public class MainActivity extends Activity {
         int min=Math.max(1,Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,FONT_MIN,dm)));
         int max=Math.max(min,Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,FONT_MAX,dm)));
         float manual=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,fontSize,dm);
-        return new StagePageKey(s.id,s.text,stageFontFamily,autoFit,stageFontBold,stageFontItalic,w,h,min,max,manual,lineSpacing,dm.density,FG,dp(autoFit?2:0),dp(autoFit?2:20));
+        return new StagePageKey(s.id,s.text,stageFontFamily,autoFit,stageFontBold,stageFontItalic,w,h,min,max,manual,lineSpacing,dm.density,stagePalette().foreground,0,dp(autoFit?2:20));
     }
     private static int measuredHeight(View view,int width){
         view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
@@ -1105,7 +1226,8 @@ public class MainActivity extends Activity {
             if(ticket!=stageWarmTicket||"stage".equals(page)||isDestroyed()||isFinishing()||isInMultiWindowMode())return;
             android.util.DisplayMetrics real=new android.util.DisplayMetrics();
             getWindowManager().getDefaultDisplay().getRealMetrics(real);
-            int w=real.widthPixels-2*stageSide(),h=real.heightPixels-stageBottom();
+            int w=real.widthPixels-2*stageSide(),h=real.heightPixels;
+            StageViewportPlan.Edge warmEdge=stageEdges();
             if(w<=0||h<=0)return;
             Program p="program".equals(page)?program():null;
             ArrayList<Song> list=p==null?visibleSongs(orderedSongs()):new ArrayList<>();
@@ -1119,11 +1241,11 @@ public class MainActivity extends Activity {
                 for(int n=0;n<4&&prepared<count;n++,prepared++){
                     int index=(first+prepared)%list.size();Song current=list.get(index);if(current==null)continue;
                     Song next=index+1<list.size()?list.get(index+1):null;
-                    StageHeaderView lead=newStageHeader();configureStageHeader(lead,current,p==null?null:p.sections.positionLabel(index));
+                    StageHeaderView lead=newStageHeader();configureStageHeader(lead,current);
                     String label=null;
                     if(showNext)label=p==null?(next==null?"Конец списка песен":"Следующая: "+next.title):
                         (next==null?"Конец концерта":(p.sections.partAt(index)!=p.sections.partAt(index+1)?partName(p.sections.partAt(index+1))+" · ":"Следующая: ")+p.sections.numberInPart(index+1)+". "+next.title);
-                    StagePageKey key=keyForSong(current,w,h-measuredHeight(lead,real.widthPixels)-measuredHeight(footer(label),w));
+                    StagePageKey key=keyForSong(current,w,h-stageHeaderHeight(lead,real.widthPixels)-measuredHeight(footer(label,p,index,current,warmEdge),w));
                     if(key!=null)stagePages.prepare(key,face,false,null);
                 }
                 if(prepared<count)foregroundHandler.postDelayed(this,32);
@@ -1142,6 +1264,7 @@ public class MainActivity extends Activity {
         if(!"stage".equals(page)||stageRoot==null)return;
         StagePageKey key=stageKey(stageIndex,true);
         if(key==null||key.equals(stageCurrentKey))return;
+        cancelStageTurn();
         stageCurrentKey=key;stagePendingIndex=-1;stageNavigationTicket++;stageWarmTicket++;stagePages.cancelWarmups();
         final long ticket=++stageGeneration;
         StagePage ready=stagePages.get(key);
@@ -1212,14 +1335,14 @@ public class MainActivity extends Activity {
             showStageIndex(index,prepared);
         });
     }
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)stagePages.trimMemory();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND){finishStageTurnNow();if(stageTurn!=null)stageTurn.dropBuffers();stagePages.trimMemory();}}
     private void editStageText(){Song s=stageSong();if(s!=null)openLyricEditor(s,this::stageMenu,true);}
-    private void stageMenu(){Song current=stageSong();if(current==null)return;
+    private void stageMenu(){finishStageTurnNow();Song current=stageSong();if(current==null)return;
         stageNavigationTicket++;stagePendingIndex=-1;
         final boolean fromList=repertoireStage();
         final Program viewedProgram=fromList?null:program();final int viewedIndex=stageIndex;
-        songOptions(current,showTitle?"":current.title,new String[]{"Редактировать текст","Синхронизировать","Настройки сцены",fromList?"Добавить в концерт":"Убрать из концерта"},(d,i)->{
-            if(i==0)editStageText();else if(i==1)manualSync();else if(i==2)settingsDialog(true);
+        songOptions(current,showTitle?"":current.title,new String[]{"Редактировать текст","Настройки сцены",fromList?"Добавить в концерт":"Убрать из концерта"},(d,i)->{
+            if(i==0)editStageText();else if(i==1)settingsDialog(true);
             else if(fromList)addToProgram(current);else removeStageOccurrence(viewedProgram,viewedIndex,current);
         });
     }
@@ -1234,28 +1357,110 @@ public class MainActivity extends Activity {
     private void exitStage(){page=NavigationPlan.stageReturn(stageReturnPage);standaloneSong="";stageRepertoire.clear();stageSection=StageNavigation.ALL_SECTIONS;if("program".equals(page)&&program()==null)page="programs";nextListAnchor=stageReturnAnchor;stageReturnAnchor=null;render();retryWhenSafe();
         if(!deferredStageMessage.isEmpty()){String message=deferredStageMessage;deferredStageMessage="";toast(message);}
         foregroundHandler.post(()->{if("stage".equals(page))return;maybeChooseInitialCloud();maybeDocumentIssue(false);});}
+    /** Use the real stage geometry and cached text for a detached neighbor snapshot.
+     * The live screen, original scroll position, and page cache are not changed. */
+    private View stageTurnTarget(int index,StagePage prepared){
+        int w=stageRoot.getWidth(),h=stageRoot.getHeight();
+        StageColumn target=new StageColumn(this,dp(10),dp(2),dp(52));
+        target.setBackgroundColor(stagePalette().background);
+        StageHeaderView lead=newStageHeader();fillStageHeader(lead,index);full(target,lead);
+        FrameLayout viewport=new FrameLayout(this);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);scroll.setVerticalScrollBarEnabled(false);
+        StageLyricsView lyrics=new StageLyricsView(this);lyrics.present(prepared);
+        scroll.addView(lyrics,new ScrollView.LayoutParams(-1,-2));viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,0,1);vp.setMargins(stageSide(),0,stageSide(),0);target.addView(viewport,vp);
+        FrameLayout foot=new FrameLayout(this);foot.addView(makeStageFooter(index),new FrameLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.setMargins(stageSide(),0,stageSide(),0);target.addView(foot,fp);
+        target.compact(lead,viewport,foot);
+        target.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        target.layout(0,0,w,h);
+        return scroll.getWidth()==prepared.key.width&&scroll.getHeight()==prepared.key.height?target:null;
+    }
+    private void cancelStageTurn(){
+        stageTurnPage=null;stageTurnIndex=-1;stageTurnDirection=0;stageTurnCommitted=false;
+        if(stageTurn!=null&&stageTurn.active())stageTurn.cancel();
+    }
+    private boolean beginStageTurn(int direction){
+        cancelStageTurn();
+        if(stageTurn==null||stageRoot==null||stagePendingIndex>=0||stageLyrics==null||stageScroll==null)return false;
+        if(stageRoot.isLayoutRequested()||stageHeader.isLayoutRequested()||stageFoot.isLayoutRequested()||stageScroll.isLayoutRequested())return false;
+        int next=stageStep(stageIndex,direction);
+        if(next<0||next==stageIndex||stageSongAt(next)==null)return false;
+        StagePage shown=stageLyrics.current();StagePageKey live=stageKey(stageIndex,true);
+        if(shown==null||live==null||!shown.key.equals(live)||stageLoading.getVisibility()!=View.GONE)return false;
+        StagePageKey key=stageKey(next,false);if(key==null)return false;
+        StagePage ready=stagePages.get(key);if(ready==null)return false; // original async navigation is the fallback
+        try{
+            View target=stageTurnTarget(next,ready);
+            if(target==null||!stageTurn.start(stageRoot,target,direction,stageLight))return false;
+        }catch(RuntimeException|OutOfMemoryError unavailable){stageTurn.dropBuffers();return false;}
+        stageTurnPage=ready;stageTurnIndex=next;stageTurnDirection=direction;return true;
+    }
+    private void finishStageTurnNow(){
+        if(stageTurnPage==null)return;
+        boolean commit=stageTurnCommitted;int index=stageTurnIndex;StagePage ready=stageTurnPage;
+        cancelStageTurn();
+        if(!commit||stageRoot==null||!"stage".equals(page)||stageSongAt(index)==null)return;
+        StagePageKey now=stageKey(index,false);
+        if(ready.key.equals(now))showStageIndex(index,ready);else requestStageIndex(index);
+    }
+    private void settleStageTurn(boolean commit){
+        if(stageTurnPage==null||stageTurn==null)return;
+        stageTurnCommitted=commit;stageTurn.settle(commit,this::finishStageTurnNow);
+    }
+    private void moveStageTurn(float x){
+        if(Math.abs(x)<dp(8)){
+            if(stageTurnPage!=null)stageTurn.progress(0);return;
+        }
+        int direction=x<0?1:-1;
+        if(direction!=stageGestureDirection){
+            stageGestureDirection=direction;beginStageTurn(direction);
+        }
+        if(stageTurnPage!=null&&stageTurnDirection==direction)stageTurn.progress(StageTurnPlan.progress(x,direction,stageRoot.getWidth()));
+    }
     private void advance(int direction){
         if(!hasStage())return;
+        finishStageTurnNow();
         int from=stagePendingIndex>=0?stagePendingIndex:stageIndex;
         int next=stageStep(from,direction);if(next<0||next==from)return;
+        if(stagePendingIndex<0&&beginStageTurn(direction)){settleStageTurn(true);return;}
         requestStageIndex(next);
     }
-    private void stageSwipe(int direction){advance(direction);}
+    private void stageSwipe(int direction){
+        if(stageTurnPage!=null&&stageTurnDirection==direction){settleStageTurn(true);return;}
+        cancelStageTurn();
+        // An unavailable snapshot is not retried on release: use the original
+        // prepared-page navigation, including its pending-index behavior.
+        int from=stagePendingIndex>=0?stagePendingIndex:stageIndex;
+        int next=stageStep(from,direction);if(next>=0&&next!=from)requestStageIndex(next);
+    }
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         if(exiting&&exitUpdateChosen)return true;
         if(!"stage".equals(page))return super.dispatchTouchEvent(e);
         int action=e.getActionMasked();
-        if(action==MotionEvent.ACTION_DOWN){downX=e.getX();downY=e.getY();gestureStage=true;gestureConsumed=false;return super.dispatchTouchEvent(e);}
-        if(action==MotionEvent.ACTION_POINTER_DOWN){gestureStage=false;return super.dispatchTouchEvent(e);}
+        if(action==MotionEvent.ACTION_DOWN){finishStageTurnNow();downX=e.getX();downY=e.getY();gestureStage=true;gestureConsumed=false;stageGestureDirection=0;return super.dispatchTouchEvent(e);}
+        if(action==MotionEvent.ACTION_POINTER_DOWN){gestureStage=false;if(gestureConsumed){cancelStageTurn();return true;}return super.dispatchTouchEvent(e);}
         float x=e.getX()-downX,y=e.getY()-downY;
-        if(action==MotionEvent.ACTION_MOVE&&gestureStage&&!gestureConsumed){
+        if(action==MotionEvent.ACTION_MOVE&&gestureStage){
+            if(gestureConsumed){moveStageTurn(x);return true;}
             if(Math.abs(y)>dp(18)&&Math.abs(y)>Math.abs(x)*1.25f)gestureStage=false;
-            else if(Math.abs(x)>dp(22)&&Math.abs(x)>Math.abs(y)*1.4f){gestureConsumed=true;MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();return true;}
+            else if(Math.abs(x)>dp(22)&&Math.abs(x)>Math.abs(y)*1.4f){
+                gestureConsumed=true;MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+                moveStageTurn(x);return true;
+            }
         }
         if(action==MotionEvent.ACTION_UP&&gestureStage&&(gestureConsumed||Math.abs(x)>dp(56)&&Math.abs(x)>Math.abs(y)*1.4f)){
             if(!gestureConsumed){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();}
-            gestureStage=false;gestureConsumed=false;if(Math.abs(x)>dp(56)&&Math.abs(x)>Math.abs(y)*1.25f)stageSwipe(x<0?1:-1);return true;}
-        if(gestureConsumed){if(action==MotionEvent.ACTION_CANCEL){gestureConsumed=false;gestureStage=false;}return true;}
+            gestureStage=false;gestureConsumed=false;
+            if(StageTurnPlan.commits(x,y,dp(56))){moveStageTurn(x);stageSwipe(x<0?1:-1);}
+            else settleStageTurn(false);
+            stageGestureDirection=0;return true;
+        }
+        if(gestureConsumed){
+            if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP){cancelStageTurn();gestureConsumed=false;gestureStage=false;stageGestureDirection=0;}
+            return true;
+        }
+        if(action==MotionEvent.ACTION_CANCEL){gestureStage=false;stageGestureDirection=0;}
         return super.dispatchTouchEvent(e);
     }
     @Override public boolean onKeyDown(int code,KeyEvent e){if(page.equals("stage")){if(code==KeyEvent.KEYCODE_DPAD_RIGHT||code==KeyEvent.KEYCODE_PAGE_DOWN||code==KeyEvent.KEYCODE_MEDIA_NEXT){advance(1);return true;}if(code==KeyEvent.KEYCODE_DPAD_LEFT||code==KeyEvent.KEYCODE_PAGE_UP||code==KeyEvent.KEYCODE_MEDIA_PREVIOUS){advance(-1);return true;}}return super.onKeyDown(code,e);}
@@ -1346,16 +1551,20 @@ public class MainActivity extends Activity {
         }
     }
     private void menu(){
-        String[] items={"Синхронизировать","Добавить песню","Сохранить резервную копию","Восстановить резервную копию","Настройки синхронизации","Настройки приложения","Корзина","О приложении"};
-        Runnable[] actions={this::manualSync,this::addSongMenu,this::chooseExport,this::chooseRestore,this::showCloud,()->settingsDialog(false),this::showTrash,
-            ()->backDialog("Мой концерт 1.9").setMessage("Автор проекта: Сергей Цысс.\n\nПриложение для концертных программ. Приложение хранит локальную копию и при подключении синхронизирует её с облаком. Для переноса также доступна резервная копия.").setPositiveButton("OK",null).show()};
+        String[] items={"Синхронизировать","Добавить песню","Добавить концерт","Сохранить резервную копию","Восстановить резервную копию","Настройки синхронизации","Настройки приложения","Корзина","О приложении"};
+        Runnable[] actions={this::manualSync,this::addSongMenu,this::addConcertMenu,this::chooseExport,this::chooseRestore,this::showCloud,()->settingsDialog(false),this::showTrash,
+            ()->backDialog("Мой концерт 2.2.1").setMessage("Автор проекта: Сергей Цысс.\n\nПриложение для концертных программ. Приложение хранит локальную копию и при подключении синхронизирует её с облаком. Для переноса также доступна резервная копия.").setPositiveButton("OK",null).show()};
         if(!CloudAccess.online(this)){
             ArrayList<String> local=new ArrayList<>();ArrayList<Runnable> handlers=new ArrayList<>();
-            for(int i=0;i<items.length;i++){if(i==0||i==4)continue;local.add(items[i]);handlers.add(actions[i]);}
+            for(int i=0;i<items.length;i++){if("Синхронизировать".equals(items[i])||"Настройки синхронизации".equals(items[i]))continue;local.add(items[i]);handlers.add(actions[i]);}
             backDialog("").setItems(local.toArray(new String[0]),(d,i)->handlers.get(i).run()).show();
         }else backDialog("").setItems(items,(d,i)->actions[i].run()).show();
     }
     private void addSongMenu(){songOptions(null,"Добавить песню",new String[]{"Написать песню","Загрузить с устройства"},(d,i)->{if(i==0)editSong(null);else chooseImport();});}
+    private void addConcertMenu(){
+        final ListScrollAnchor prior="programs".equals(page)?currentAnchor():null;
+        nameProgram(null,p->{concertListAnchor=prior;page="program";render();},this::menu);
+    }
     private void manualSync(){
         if(!CloudAccess.online(this))return;
         if(!CloudSync.connected(this)){showCloud();return;}
@@ -1382,9 +1591,6 @@ public class MainActivity extends Activity {
             cloudSettingsProgress.setMax(100);cloudSettingsProgress.setIndeterminate(false);
             c.addView(cloudSettingsProgress,new LinearLayout.LayoutParams(-1,dp(5)));
             updateCloudSettingsViews();gap(c,8);
-            if(!CloudSync.active()){
-                full(c,action("Синхронизировать",true,()->{if(cloudDialog!=null)cloudDialog.dismiss();manualSync();}));gap(c,8);
-            }
         }
         if(cfg!=null&&cfg.yandex()){
             final CloudConfig ycfg=cfg;full(c,action(cfg.secret.isEmpty()?"Настроить автопродление Яндекс Диска":"Изменить ключ автопродления",false,()->{if(cloudDialog!=null)cloudDialog.dismiss();yandexRenewal(ycfg);}));gap(c,8);
@@ -1397,7 +1603,7 @@ public class MainActivity extends Activity {
         if(!CloudData.recovery(this).isEmpty()){full(c,action("Резервные копии синхронизации",false,()->{if(cloudDialog!=null)cloudDialog.dismiss();showSyncRecovery();}));gap(c,8);}
         if(cfg!=null)full(c,action("Отключить облако",false,()->backDialog("Отключить облако?").setMessage("Локальные песни и программы, а также облачные копии останутся. Автоматический обмен прекратится.").setNegativeButton("Отмена",null).setPositiveButton("Отключить",(d,w)->{CloudSync.disconnect(this);if(cloudDialog!=null)cloudDialog.dismiss();showCloud();}).show()));
         ScrollView sc=new ScrollView(this);sc.addView(c);
-        cloudDialog=backDialog("Настройки синхронизации").parent("stage".equals(page)?this::stageMenu:this::menu).setView(sc)
+        cloudDialog=backDialog("Настройки синхронизации").withoutHeaderBack().parent("stage".equals(page)?this::stageMenu:this::menu).setView(sc)
             .setOnDismissListener(d->{if(cloudDialog==d){cloudStatusView=null;cloudSettingsProgress=null;cloudLastSyncView=null;cloudConflictButton=null;cloudPathView=null;cloudDialog=null;}if("stage".equals(page))immersive();retryWhenSafe();}).create();
         cloudDialog.show();
     }
@@ -1410,8 +1616,29 @@ public class MainActivity extends Activity {
         TextView[] choices=new TextView[providers.length];for(int i=0;i<providers.length;i++){
             TextView label=text(providers[i],17,FG,false);label.setMinHeight(dp(48));label.setGravity(Gravity.CENTER);full(c,label);choices[i]=label;
         }
-        line(c);TextView close=text("Закрыть",16,ThemePalette.of(stageLight).secondaryText,true);close.setMinHeight(dp(48));close.setGravity(Gravity.CENTER);full(c,close);
-        AlertDialog d=strictDialog(firstLaunch?"Выберите облачное хранилище":"Облачное хранилище",false).setView(c).create();cloudAuthDialog=d;
+        line(c);TextView close=text("Закрыть",16,FG,true);close.setMinHeight(dp(48));close.setGravity(Gravity.CENTER);full(c,close);
+        final String fullTitle=firstLaunch?"Выберите облачное хранилище":"Облачное хранилище";
+        TextView heading=new TextView(this){
+            @Override protected void onMeasure(int ws,int hs){
+                int available=MeasureSpec.getSize(ws)-getCompoundPaddingLeft()-getCompoundPaddingRight();
+                String value=fullTitle;
+                if(firstLaunch && MeasureSpec.getMode(ws)!=MeasureSpec.UNSPECIFIED &&
+                        Math.ceil(getPaint().measureText(fullTitle))>available)
+                    value="Выберите\nоблачное хранилище";
+                if(!value.contentEquals(getText()))setText(value);
+                super.onMeasure(ws,hs);
+            }
+        };
+        heading.setText(fullTitle);heading.setTextSize(DIALOG_HEADER_SP);heading.setTextColor(FG);
+        heading.setIncludeFontPadding(true);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        heading.setPadding(dp(18),dp(14),dp(18),dp(4));
+        heading.setGravity(Gravity.CENTER);heading.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        heading.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+        heading.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+        FrameLayout titleBox=new FrameLayout(this);
+        titleBox.addView(heading,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+        AlertDialog.Builder chooser=new AlertDialog.Builder(this);applyFontOverlay(chooser.getContext());
+        AlertDialog d=chooser.setCustomTitle(titleBox).setCancelable(false).setView(c).create();cloudAuthDialog=d;
         d.setCanceledOnTouchOutside(false);close.setOnClickListener(v->d.dismiss());
         for(int i=0;i<choices.length;i++){final int index=i;choices[i].setOnClickListener(v->{d.dismiss();chooseCloudProvider(CloudUiPlan.provider(index),firstLaunch);});}
         d.show();
@@ -1521,20 +1748,59 @@ public class MainActivity extends Activity {
             CloudSync.setYandexSecret(getApplicationContext(),cfg.session,value,error->{if(isFinishing()||isDestroyed())return;if(error==null){d.dismiss();toast("Автопродление настроено");showCloud();}else{secret.setError(error+" Проверьте ключ и срок действия токена.");d.getButton(-1).setEnabled(true);secret.setEnabled(true);}});
         }));d.show();
     }
+    /** Clipboard is accessed only while the manual authorization dialog has focus.
+     * Returning from the external browser may fill an empty field, never submit it. */
+    private final class AuthClipboard {
+        final AlertDialog dialog;final EditText field;
+        boolean armed=false,away=false;
+        long previous=Long.MIN_VALUE;
+        final ViewTreeObserver.OnWindowFocusChangeListener focusListener=focused->{
+            if(focused)tryAutomatic();else if(armed)away=true;
+        };
+        AuthClipboard(AlertDialog dialog,EditText field){this.dialog=dialog;this.field=field;}
+        void attach(){field.getViewTreeObserver().addOnWindowFocusChangeListener(focusListener);field.setOnClickListener(v->pasteExplicit());}
+        void detach(){ViewTreeObserver observer=field.getViewTreeObserver();if(observer.isAlive())observer.removeOnWindowFocusChangeListener(focusListener);field.setOnClickListener(null);armed=false;away=false;previous=Long.MIN_VALUE;}
+        boolean active(){return authClipboard==this&&cloudAuthDialog==dialog&&dialog.isShowing()&&resumed&&field.hasWindowFocus()&&field.isEnabled();}
+        String read(){
+            if(!active())return null;
+            try{
+                android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipData clip=cb==null?null:cb.getPrimaryClip();
+                // No URI/intent coercion or content provider access; only an actual text item.
+                if(clip==null||clip.getItemCount()!=1)return null;
+                return AuthClipboardPlan.candidate(clip.getItemAt(0).getText());
+            }catch(RuntimeException denied){return null;}
+        }
+        void launch(String url){previous=AuthClipboardPlan.signature(read());armed=true;away=false;openAuthPage(url);}
+        void departed(){if(armed)away=true;}
+        void insert(String code){if(code!=null&&active()&&field.getText().length()==0){field.setText(code);field.setSelection(field.length());}}
+        void tryAutomatic(){
+            if(!armed||!away||!active())return;
+            if(field.getText().length()!=0){armed=false;return;}
+            String code=read();armed=false;
+            if(AuthClipboardPlan.acceptAutomatic(away,true,previous,code))insert(code);
+        }
+        void pasteExplicit(){if(active()&&field.getText().length()==0){armed=false;insert(read());}}
+    }
     private void authorizeCloud(CloudConfig cfg){
         try{
             String verifier=CloudApi.randomVerifier(),url=CloudApi.authUrl(cfg,verifier);
             LinearLayout c=col();c.setPadding(dp(18),dp(8),dp(18),dp(10));
-            full(c,text("Разрешите доступ в открывшемся браузере. Скопируйте выданный код подтверждения, вернитесь сюда и вставьте код.",14,FG,false));gap(c,10);
+            full(c,text("Разрешите доступ в браузере, скопируйте код и вернитесь сюда. Код вставится автоматически. Если поле пустое, нажмите на него.",14,FG,false));gap(c,10);
             EditText code=field("Код подтверждения","",false);code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);full(c,code);
-            gap(c,8);full(c,action("Открыть страницу авторизации",false,()->{openAuthPage(url);}));
+            gap(c,8);TextView reopen=action("Открыть страницу авторизации",false,()->{});full(c,reopen);
             AlertDialog d=strictDialog("Авторизация "+cfg.label()).setView(c).setNegativeButton("Отмена",null).setPositiveButton("Подключить",null).create();cloudAuthDialog=d;
-            d.setOnShowListener(v->d.getButton(-1).setOnClickListener(w->{
+            AuthClipboard clipboard=new AuthClipboard(d,code);authClipboard=clipboard;
+            d.setOnDismissListener(x->{clipboard.detach();if(authClipboard==clipboard)authClipboard=null;});
+            reopen.setOnClickListener(w->clipboard.launch(url));
+            d.setOnShowListener(v->{clipboard.attach();d.getButton(-1).setOnClickListener(w->{
                 String value=code.getText().toString().trim();if(value.isEmpty()){code.setError("Введите код");return;}
                 d.getButton(-1).setEnabled(false);d.getButton(-2).setEnabled(false);d.setCancelable(false);code.setEnabled(false);
                 CloudSync.connect(getApplicationContext(),cfg,value,verifier,error->{if(isFinishing()||isDestroyed()||!d.isShowing())return;if(error==null){d.dismiss();initialAfterConnect();}else{code.setError(error);d.getButton(-1).setEnabled(true);d.getButton(-2).setEnabled(true);d.setCancelable(false);code.setEnabled(true);}});
-            }));d.show();
-            openAuthPage(url);
+            });});d.show();
+            // Wait briefly for the new authorization window to get focus so the old
+            // clipboard can be distinguished from a newly copied code on return.
+            code.postDelayed(()->{if(d.isShowing()&&authClipboard==clipboard&&!clipboard.armed)clipboard.launch(url);},120);
         }catch(Exception e){toast("Не удалось подготовить авторизацию");}
     }
     private void maybeDocumentIssue(boolean force){
@@ -1625,8 +1891,8 @@ public class MainActivity extends Activity {
         full(c,families);gap(c,12);line(c);gap(c,8);
         Switch bold=new Switch(this);bold.setText("Жирный шрифт");bold.setTextColor(FG);bold.setChecked(stageFontBold);full(c,bold);gap(c,8);
         Switch italic=new Switch(this);italic.setText("Курсив");italic.setTextColor(FG);italic.setChecked(stageFontItalic);full(c,italic);gap(c,12);
-        TextView sample=text("Пример текста песни\nВторая строка текста.",Math.min(fontSize,28),FG,false);sample.setPadding(dp(10),dp(12),dp(10),dp(12));sample.setLineSpacing(0,lineSpacing);sample.setBackground(bg(PANEL,10));applyStageFont(sample);full(c,sample);
-        Runnable change=()->{applyStageFont(sample);save();if(fromStage&&"stage".equals(page)&&hasStage())renderStage();else scheduleOffstageWarmup();};
+        TextView sample=text("Пример текста песни\nВторая строка текста.",Math.min(fontSize,28),stagePalette().foreground,false);sample.setPadding(dp(10),dp(12),dp(10),dp(12));sample.setLineSpacing(0,lineSpacing);sample.setBackground(bg(stagePalette().background,10));applyStageFont(sample);full(c,sample);
+        Runnable change=()->{applyStageFont(sample);saveSettings();if(fromStage&&"stage".equals(page)&&hasStage())renderStage();else scheduleOffstageWarmup();};
         families.setOnCheckedChangeListener((g,id)->{for(int i=0;i<familyIds.length;i++)if(familyIds[i]==id){stageFontFamily=StageFontPlan.IDS[i];change.run();break;}});
         bold.setOnCheckedChangeListener((v,checked)->{stageFontBold=checked;change.run();});
         italic.setOnCheckedChangeListener((v,checked)->{stageFontItalic=checked;change.run();});
@@ -1636,23 +1902,23 @@ public class MainActivity extends Activity {
     private void settingsDialog(boolean fromStage){
         applyUiTheme();
         LinearLayout c=col();c.setPadding(dp(18),dp(8),dp(18),dp(10));
-        Switch light=new Switch(this);light.setText("Светлая тема всего приложения");light.setTextColor(FG);light.setChecked(stageLight);full(c,light);gap(c,10);
         Switch fit=new Switch(this);fit.setText("Автоматически уместить песню на экране");fit.setTextColor(FG);fit.setChecked(autoFit);full(c,fit);gap(c,10);
         TextView label=text("Размер текста: "+fontSize,15,FG,true);full(c,label);
         SeekBar fs=new SeekBar(this);fs.setMax(FONT_MAX-FONT_MIN);fs.setProgress(fontSize-FONT_MIN);full(c,fs);gap(c,8);
         TextView spacing=text("Межстрочный интервал: "+String.format(Locale.ROOT,"%.1f",lineSpacing),15,FG,true);full(c,spacing);
         SeekBar ss=new SeekBar(this);ss.setMax(10);ss.setProgress(Math.round((lineSpacing-1)*10));full(c,ss);
-        TextView sample=text("Пример текста песни\nВторая строка текста.",fontSize,FG,false);
-        applyStageFont(sample);sample.setLineSpacing(0,lineSpacing);sample.setPadding(dp(8),dp(10),dp(8),dp(10));full(c,sample);
+        TextView sample=text("Пример текста песни\nВторая строка текста.",fontSize,stagePalette().foreground,false);
+        applyStageFont(sample);sample.setLineSpacing(0,lineSpacing);sample.setPadding(dp(8),dp(10),dp(8),dp(10));sample.setBackground(bg(stagePalette().background,10));full(c,sample);
         Switch title=new Switch(this);title.setText("Показывать название текущей песни");title.setTextColor(FG);title.setChecked(showTitle);full(c,title);
         Switch next=new Switch(this);next.setText("Показывать следующую песню");next.setTextColor(FG);next.setChecked(showNext);full(c,next);
         gap(c,12);TextView fontsButton=action("Настройки шрифта",false,()->{});full(c,fontsButton);
         TextView sortButton=action("Настройки песен",false,()->{});
         if(!fromStage){gap(c,8);full(c,sortButton);}
+        gap(c,8);TextView colorButton=action("Настройки цвета",false,()->{});full(c,colorButton);
 
         // Update the in-memory values immediately. Debounce only disk writes while dragging.
         final boolean[] dirty={false};
-        Runnable commit=()->{if(!dirty[0])return;if(save())dirty[0]=false;if(fromStage&&"stage".equals(page)&&hasStage())renderStage();else scheduleOffstageWarmup();};
+        Runnable commit=()->{if(!dirty[0])return;if(saveSettings())dirty[0]=false;if(fromStage&&"stage".equals(page)&&hasStage())renderStage();else scheduleOffstageWarmup();};
         Runnable flush=()->{foregroundHandler.removeCallbacks(commit);commit.run();};
         Runnable changed=()->{dirty[0]=true;foregroundHandler.removeCallbacks(commit);foregroundHandler.postDelayed(commit,250);};
         Runnable manualState=()->{boolean manual=!autoFit;fs.setEnabled(manual);ss.setEnabled(manual);label.setAlpha(manual?1f:.45f);spacing.setAlpha(manual?1f:.45f);sample.setVisibility(manual?View.VISIBLE:View.GONE);};
@@ -1669,28 +1935,90 @@ public class MainActivity extends Activity {
         });
 
         ScrollView sc=new ScrollView(this);sc.addView(c);
-        BackDialogBuilder settings=backDialog(fromStage?"Настройки сцены":"Настройки приложения")
+        BackDialogBuilder settings=backDialog(fromStage?"Настройки сцены":"Настройки приложения").withoutHeaderBack()
             .parent(fromStage?this::stageMenu:this::menu);
         settings.setOnDismissListener(d->{flush.run();if(fromStage&&"stage".equals(page))immersive();retryWhenSafe();});
         AlertDialog dialog=settings.setView(sc).create();
         fontsButton.setOnClickListener(v->{dialog.dismiss();fontSettings(fromStage,()->settingsDialog(fromStage));});
+        colorButton.setOnClickListener(v->{dialog.dismiss();colorSettings(fromStage);});
         if(!fromStage)sortButton.setOnClickListener(v->{dialog.dismiss();AlertDialog sortDialog=backDialog("Настройки песен").parent(()->settingsDialog(fromStage))
             .setSingleChoiceItems(SongSortPlan.LABELS,songSort,(d,i)->{
                 int previous=songSort;ArrayList<String> previousOrder=freeOrder;
                 songSort=SongSortPlan.normalize(i);if(songSort==SongSortPlan.FREE&&freeOrder==null)freeOrder=songIds(alphabeticSongs());
-                if(!save()){songSort=previous;freeOrder=previousOrder;((AlertDialog)d).getListView().setItemChecked(previous,true);return;}
+                if(!saveSettings()){songSort=previous;freeOrder=previousOrder;((AlertDialog)d).getListView().setItemChecked(previous,true);return;}
                 getPreferences(0).edit().putInt("songSort",songSort).apply();
                 if("repertoire".equals(page)&&songRows!=null){fillSongRows();if(activeListScroll!=null)activeListScroll.scrollTo(0,0);scheduleOffstageWarmup();}
                 // Selection is saved immediately; keep this dialog open until Back.
             }).create();sortDialog.setCanceledOnTouchOutside(true);sortDialog.show();});
-        // Recreate just this dialog in the new native theme, keeping the current page/song.
+        dialog.show();
+    }
+
+    /** Settings color swatches use exactly the five approved palettes. */
+    private LinearLayout colorSwatches(int family,boolean fullPalette,int height){
+        LinearLayout colors=row();int[] swatches=ThemePalette.samples(family,fullPalette);
+        for(int i=0;i<swatches.length;i++){
+            View chip=new View(this);chip.setBackground(outlined(swatches[i],LINE,5));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(height),1);
+            if(i>0)lp.leftMargin=dp(4);colors.addView(chip,lp);
+        }
+        return colors;
+    }
+    private void colorSettings(boolean fromStage){
+        applyUiTheme();LinearLayout c=col();c.setPadding(dp(18),dp(6),dp(18),dp(12));
+        Switch light=new Switch(this);light.setText("Светлая тема");light.setTextColor(FG);light.setChecked(stageLight);full(c,light);gap(c,10);
+        final String[] labels={"Цвет приложения","Фон концертного режима","Цвет шрифта"};
+        final int[] selected={colorTheme,stageColorTheme,fontColorTheme};
+        final LinearLayout[] lists=new LinearLayout[3];final EditorChevron[] toggles=new EditorChevron[3];
+        final AlertDialog[] holder={null};
+        for(int i=0;i<3;i++){
+            final int slot=i;boolean fullPalette=i==0;
+            LinearLayout group=col();group.setBackground(outlined(PANEL,LINE,10));group.setPadding(dp(12),dp(8),dp(12),dp(8));
+            LinearLayout header=col();LinearLayout top=row();TextView name=text(labels[i],16,FG,true);weight(top,name);
+            EditorChevron toggle=new EditorChevron(this,FG);toggles[i]=toggle;toggle.setContentDescription("Выбрать: "+labels[i]);
+            top.addView(toggle,new LinearLayout.LayoutParams(dp(40),dp(34)));full(header,top);
+            full(header,text(ThemePalette.LABELS[selected[i]],15,FG,false));gap(header,5);full(header,colorSwatches(selected[i],fullPalette,22));
+            full(group,header);
+            LinearLayout options=col();lists[i]=options;options.setVisibility(View.GONE);gap(options,8);line(options);
+            for(int j=0;j<ThemePalette.LABELS.length;j++){
+                final int choice=j;LinearLayout choiceRow=col();choiceRow.setPadding(0,dp(3),0,dp(6));
+                RadioButton radio=contrastRadio();radio.setText(ThemePalette.LABELS[j]);radio.setTextColor(FG);radio.setTextSize(15);radio.setChecked(j==selected[i]);
+                radio.setMinHeight(dp(36));full(choiceRow,radio);full(choiceRow,colorSwatches(j,fullPalette,18));
+                View.OnClickListener pick=v->changeColorChoice(slot,choice,fromStage,holder[0]);
+                radio.setOnClickListener(pick);choiceRow.setOnClickListener(pick);full(options,choiceRow);
+            }
+            full(group,options);full(c,group);gap(c,8);
+            View.OnClickListener expand=v->{boolean show=options.getVisibility()!=View.VISIBLE;
+                for(int n=0;n<lists.length;n++)if(lists[n]!=null){boolean open=show&&n==slot;lists[n].setVisibility(open?View.VISIBLE:View.GONE);toggles[n].setExpanded(open);}
+            };
+            header.setOnClickListener(expand);toggle.setOnClickListener(expand);header.setContentDescription(labels[i]+": "+ThemePalette.LABELS[selected[i]]);
+        }
+        gap(c,6);full(c,text("Предпросмотр концертного режима",13,MUTED,false));gap(c,5);
+        ThemePalette.StageColors colors=stagePalette();LinearLayout preview=col();preview.setPadding(dp(12),dp(10),dp(12),dp(10));preview.setBackground(outlined(colors.background,LINE,10));
+        TextView heading=text("Название песни",17,colors.foreground,true);heading.setGravity(Gravity.CENTER);full(preview,heading);gap(preview,6);
+        TextView lyric=text("Первая строка песни\nВторая строка песни\nТретья строка песни",Math.max(14,Math.min(fontSize,22)),colors.foreground,false);
+        applyStageFont(lyric);lyric.setLineSpacing(0,lineSpacing);full(preview,lyric);full(c,preview);
+        ScrollView sc=new ScrollView(this);sc.addView(c);
+        BackDialogBuilder builder=backDialog("Настройки цвета").parent(()->settingsDialog(fromStage));
+        builder.setOnDismissListener(d->{if(fromStage&&"stage".equals(page))immersive();retryWhenSafe();});
+        AlertDialog dialog=builder.setView(sc).create();holder[0]=dialog;
         light.setOnCheckedChangeListener((v,checked)->{
-            stageLight=checked;dirty[0]=true;flush.run();
-            if(!fromStage)render();
-            dialog.dismiss();
-            if(!isFinishing()&&!isDestroyed())settingsDialog(fromStage);
+            boolean old=stageLight;stageLight=checked;if(!saveSettings())stageLight=old;
+            refreshColorSettings(fromStage,dialog);
         });
         dialog.show();
+    }
+    private void changeColorChoice(int slot,int choice,boolean fromStage,AlertDialog dialog){
+        if(dialog==null||!dialog.isShowing()||slot<0||slot>2)return;
+        choice=ThemePalette.normalize(choice);
+        int oldApp=colorTheme,oldStage=stageColorTheme,oldFont=fontColorTheme;
+        if(slot==0)colorTheme=choice;else if(slot==1)stageColorTheme=choice;else fontColorTheme=choice;
+        if(saveSettings())rememberColors();
+        else{colorTheme=oldApp;stageColorTheme=oldStage;fontColorTheme=oldFont;}
+        refreshColorSettings(fromStage,dialog);
+    }
+    /** Rebuilds the same open settings window in its new colors, with the preview current. */
+    private void refreshColorSettings(boolean fromStage,AlertDialog dialog){
+        dialog.dismiss();render();if(!isFinishing()&&!isDestroyed())colorSettings(fromStage);
     }
     private void exportConcert(Program p){
         if(exportingConcert)return;

@@ -1,0 +1,155 @@
+<resources>
+<style name="AppThemeCoffeeDark" parent="AppTheme">
+    <item name="android:alertDialogTheme">@style/RoundedDialogCoffeeDark</item>
+    <item name="android:colorAccent">#E2C59D</item>
+    <item name="android:windowBackground">#201A17</item>
+    <item name="android:statusBarColor">#201A17</item>
+    <item name="android:navigationBarColor">#201A17</item>
+</style>
+<style name="RoundedDialogCoffeeDark" parent="RoundedDialogDark">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionCoffeeDark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionCoffeeDark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionCoffeeDark</item>
+    <item name="android:windowBackground">@drawable/dialog_background_coffeedark</item>
+    <item name="android:colorAccent">#E2C59D</item>
+</style>
+<style name="DialogActionCoffeeDark" parent="DialogActionDark"><item name="android:textColor">@color/dialog_action_coffeedark</item></style>
+<style name="EditorDialogCoffeeDark" parent="EditorDialogDark">
+    <item name="android:colorAccent">#E2C59D</item>
+    <item name="android:windowBackground">@drawable/dialog_background_coffeedark</item>
+</style>
+<style name="AppThemeCoffeeLight" parent="AppThemeLight">
+    <item name="android:alertDialogTheme">@style/RoundedDialogCoffeeLight</item>
+    <item name="android:colorAccent">#79543C</item>
+    <item name="android:windowBackground">#FCF8F3</item>
+    <item name="android:statusBarColor">#FCF8F3</item>
+    <item name="android:navigationBarColor">#FCF8F3</item>
+</style>
+<style name="RoundedDialogCoffeeLight" parent="RoundedDialogLight">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionCoffeeLight</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionCoffeeLight</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionCoffeeLight</item>
+    <item name="android:windowBackground">@drawable/dialog_background_coffeelight</item>
+    <item name="android:colorAccent">#79543C</item>
+</style>
+<style name="DialogActionCoffeeLight" parent="DialogActionLight"><item name="android:textColor">@color/dialog_action_coffeelight</item></style>
+<style name="EditorDialogCoffeeLight" parent="EditorDialogLight">
+    <item name="android:colorAccent">#79543C</item>
+    <item name="android:windowBackground">@drawable/dialog_background_coffeelight</item>
+</style>
+<style name="AppThemeOliveDark" parent="AppTheme">
+    <item name="android:alertDialogTheme">@style/RoundedDialogOliveDark</item>
+    <item name="android:colorAccent">#CDDAB0</item>
+    <item name="android:windowBackground">#1B2018</item>
+    <item name="android:statusBarColor">#1B2018</item>
+    <item name="android:navigationBarColor">#1B2018</item>
+</style>
+<style name="RoundedDialogOliveDark" parent="RoundedDialogDark">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionOliveDark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionOliveDark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionOliveDark</item>
+    <item name="android:windowBackground">@drawable/dialog_background_olivedark</item>
+    <item name="android:colorAccent">#CDDAB0</item>
+</style>
+<style name="DialogActionOliveDark" parent="DialogActionDark"><item name="android:textColor">@color/dialog_action_olivedark</item></style>
+<style name="EditorDialogOliveDark" parent="EditorDialogDark">
+    <item name="android:colorAccent">#CDDAB0</item>
+    <item name="android:windowBackground">@drawable/dialog_background_olivedark</item>
+</style>
+<style name="AppThemeOliveLight" parent="AppThemeLight">
+    <item name="android:alertDialogTheme">@style/RoundedDialogOliveLight</item>
+    <item name="android:colorAccent">#53633E</item>
+    <item name="android:windowBackground">#F9FAF5</item>
+    <item name="android:statusBarColor">#F9FAF5</item>
+    <item name="android:navigationBarColor">#F9FAF5</item>
+</style>
+<style name="RoundedDialogOliveLight" parent="RoundedDialogLight">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionOliveLight</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionOliveLight</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionOliveLight</item>
+    <item name="android:windowBackground">@drawable/dialog_background_olivelight</item>
+    <item name="android:colorAccent">#53633E</item>
+</style>
+<style name="DialogActionOliveLight" parent="DialogActionLight"><item name="android:textColor">@color/dialog_action_olivelight</item></style>
+<style name="EditorDialogOliveLight" parent="EditorDialogLight">
+    <item name="android:colorAccent">#53633E</item>
+    <item name="android:windowBackground">@drawable/dialog_background_olivelight</item>
+</style>
+<style name="AppThemeMonoDark" parent="AppTheme">
+    <item name="android:alertDialogTheme">@style/RoundedDialogMonoDark</item>
+    <item name="android:colorAccent">#E0E0E0</item>
+    <item name="android:windowBackground">#101010</item>
+    <item name="android:statusBarColor">#101010</item>
+    <item name="android:navigationBarColor">#101010</item>
+</style>
+<style name="RoundedDialogMonoDark" parent="RoundedDialogDark">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionMonoDark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionMonoDark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionMonoDark</item>
+    <item name="android:windowBackground">@drawable/dialog_background_monodark</item>
+    <item name="android:colorAccent">#E0E0E0</item>
+</style>
+<style name="DialogActionMonoDark" parent="DialogActionDark"><item name="android:textColor">@color/dialog_action_monodark</item></style>
+<style name="EditorDialogMonoDark" parent="EditorDialogDark">
+    <item name="android:colorAccent">#E0E0E0</item>
+    <item name="android:windowBackground">@drawable/dialog_background_monodark</item>
+</style>
+<style name="AppThemeMonoLight" parent="AppThemeLight">
+    <item name="android:alertDialogTheme">@style/RoundedDialogMonoLight</item>
+    <item name="android:colorAccent">#444444</item>
+    <item name="android:windowBackground">#FFFFFF</item>
+    <item name="android:statusBarColor">#FFFFFF</item>
+    <item name="android:navigationBarColor">#FFFFFF</item>
+</style>
+<style name="RoundedDialogMonoLight" parent="RoundedDialogLight">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionMonoLight</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionMonoLight</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionMonoLight</item>
+    <item name="android:windowBackground">@drawable/dialog_background_monolight</item>
+    <item name="android:colorAccent">#444444</item>
+</style>
+<style name="DialogActionMonoLight" parent="DialogActionLight"><item name="android:textColor">@color/dialog_action_monolight</item></style>
+<style name="EditorDialogMonoLight" parent="EditorDialogLight">
+    <item name="android:colorAccent">#444444</item>
+    <item name="android:windowBackground">@drawable/dialog_background_monolight</item>
+</style>
+
+<style name="AppThemeDawnDark" parent="AppTheme">
+    <item name="android:alertDialogTheme">@style/RoundedDialogDawnDark</item>
+    <item name="android:colorAccent">#F2BFB3</item>
+    <item name="android:windowBackground">#24191B</item>
+    <item name="android:statusBarColor">#24191B</item>
+    <item name="android:navigationBarColor">#24191B</item>
+</style>
+<style name="RoundedDialogDawnDark" parent="RoundedDialogDark">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionDawnDark</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionDawnDark</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionDawnDark</item>
+    <item name="android:windowBackground">@drawable/dialog_background_dawndark</item>
+    <item name="android:colorAccent">#F2BFB3</item>
+</style>
+<style name="DialogActionDawnDark" parent="DialogActionDark"><item name="android:textColor">@color/dialog_action_dawndark</item></style>
+<style name="EditorDialogDawnDark" parent="EditorDialogDark">
+    <item name="android:colorAccent">#F2BFB3</item>
+    <item name="android:windowBackground">@drawable/dialog_background_dawndark</item>
+</style>
+<style name="AppThemeDawnLight" parent="AppThemeLight">
+    <item name="android:alertDialogTheme">@style/RoundedDialogDawnLight</item>
+    <item name="android:colorAccent">#9F514A</item>
+    <item name="android:windowBackground">#FFF8F4</item>
+    <item name="android:statusBarColor">#FFF8F4</item>
+    <item name="android:navigationBarColor">#FFF8F4</item>
+</style>
+<style name="RoundedDialogDawnLight" parent="RoundedDialogLight">
+    <item name="android:buttonBarPositiveButtonStyle">@style/DialogActionDawnLight</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/DialogActionDawnLight</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/DialogActionDawnLight</item>
+    <item name="android:windowBackground">@drawable/dialog_background_dawnlight</item>
+    <item name="android:colorAccent">#9F514A</item>
+</style>
+<style name="DialogActionDawnLight" parent="DialogActionLight"><item name="android:textColor">@color/dialog_action_dawnlight</item></style>
+<style name="EditorDialogDawnLight" parent="EditorDialogLight">
+    <item name="android:colorAccent">#9F514A</item>
+    <item name="android:windowBackground">@drawable/dialog_background_dawnlight</item>
+</style>
+</resources>

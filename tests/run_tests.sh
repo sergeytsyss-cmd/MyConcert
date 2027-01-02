@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CP=$(printf ':%s' libs/*.jar)
 mkdir -p build/testclasses
-[[ -f build/test-resources.jar ]] || { echo "Run bash build.sh first"; exit 1; }
+[[ -f build/test-resources.jar ]] || cp tools/test-resources.jar build/test-resources.jar
 java -jar tools/ecj-3.38.0.jar -encoding UTF-8 -1.8 -proc:none -classpath "build/classes${CP}" -d build/testclasses tests/ImportTest.java tests/SyncPlanTest.java tests/DropboxLoopbackTest.java tests/DocumentPlanTest.java tests/FolderDiscoveryTest.java tests/ForegroundSyncTest.java tests/ServiceDataTest.java tests/StageFitTest.java tests/YandexReadPolicyTest.java tests/ConcertPartsTest.java tests/ListScrollAnchorTest.java tests/StageFontPlanTest.java tests/ConcertExportTest.java tests/SectionSwipeTest.java tests/ListOrderTest.java tests/SongSortPlanTest.java tests/NetworkRecoveryGateTest.java tests/StageNavigationTest.java tests/CloudSwitchPlanTest.java tests/RevisionMergeTest.java tests/StagePagePlanTest.java tests/InstallPlanTest.java tests/SyncFingerprintTest.java tests/FreeSongOrderTest.java tests/DragPlanTest.java tests/SyncProgressPlanTest.java tests/SyncVisualPlanTest.java tests/CrossingPlanTest.java
 java -cp "build/testclasses:build/shrunk.jar:build/test-resources.jar" ru.myconcert.stage.ImportTest
 java -cp "build/testclasses:build/shrunk.jar:build/test-resources.jar" ru.myconcert.stage.SyncPlanTest
@@ -57,3 +57,20 @@ java -cp "build/testclasses:build/shrunk.jar" ru.myconcert.stage.MenuTrianglePla
 
 java -jar tools/ecj-3.38.0.jar -encoding UTF-8 -1.8 -proc:none -classpath build/classes -d build/testclasses tests/StageDisplayTextTest.java
 java -cp "build/testclasses:build/shrunk.jar:build/test-resources.jar" ru.myconcert.stage.StageDisplayTextTest
+
+java -jar tools/ecj-3.38.0.jar -encoding UTF-8 -1.8 -proc:none -classpath build/classes -d build/testclasses tests/StageViewportPlanTest.java
+java -cp "build/testclasses:build/shrunk.jar" ru.myconcert.stage.StageViewportPlanTest
+
+java -jar tools/ecj-3.38.0.jar -encoding UTF-8 -1.8 -proc:none -classpath build/classes -d build/testclasses tests/SongPreviewPlanTest.java
+java -cp "build/testclasses:build/shrunk.jar" ru.myconcert.stage.SongPreviewPlanTest
+
+
+java -jar tools/ecj-3.38.0.jar -encoding UTF-8 -1.8 -proc:none -classpath build/classes -d build/testclasses tests/StageTurnPlanTest.java
+java -cp "build/testclasses:build/shrunk.jar" ru.myconcert.stage.StageTurnPlanTest
+
+java -jar tools/ecj-3.38.0.jar -encoding UTF-8 -1.8 -proc:none -classpath build/classes -d build/testclasses tests/ThemePaletteTest.java
+java -cp "build/testclasses:build/shrunk.jar" ru.myconcert.stage.ThemePaletteTest
+
+java -jar tools/ecj-3.38.0.jar -encoding UTF-8 -1.8 -proc:none -classpath build/classes -d build/testclasses tests/AuthClipboardPlanTest.java
+java -cp "build/testclasses:build/shrunk.jar" ru.myconcert.stage.AuthClipboardPlanTest
+python3 tests/check_color_sync.py
